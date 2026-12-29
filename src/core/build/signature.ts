@@ -4,6 +4,7 @@ import type { SiteConfig } from "../../types.ts";
 import { getIsolatedPluginSignature } from "../../plugins/isolated_plugin.ts";
 import { pluginSourceRevisions } from "../../plugins/source_revision.ts";
 import { filters } from "../../utils/tau.ts";
+import { resolveMinifyHtml } from "../config.ts";
 
 const initialFilters = new Map(Object.entries(filters));
 const customFilterIds = new WeakMap<object, string>();
@@ -72,6 +73,8 @@ export function createBuildSignature(
   return JSON.stringify({
     opaqueInputs,
     config,
+    // Cached output from the previous minifier may have lost Unicode spaces.
+    minifiedHtmlRevision: resolveMinifyHtml(config) ? 1 : undefined,
     theme: themeSignature
       ? {
           name: themeSignature.name,

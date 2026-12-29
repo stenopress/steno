@@ -351,6 +351,37 @@ export function registerBuildTests(): void {
   });
 
   Deno.test({
+    name: "build: refreshes cached pages from before HTML minification preserved Unicode spaces",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const f = createFixture();
+      try {
+        f.writeConfig();
+        f.writePage("index.md", "Hello\u00a0world\u3000again.");
+        await new Steno(f.configPath, false).build();
+
+        const outputPath = join(f.outputDir, "index.html");
+        const cachePath = join(f.contentDir, ".steno", "build-cache.json");
+        // Recreate the output and cache signature left by the previous minifier.
+        Deno.writeTextFileSync(outputPath, "<p>Hello world again.</p>");
+        const cache = JSON.parse(Deno.readTextFileSync(cachePath));
+        const signature = JSON.parse(cache.signature);
+        delete signature.minifiedHtmlRevision;
+        cache.signature = JSON.stringify(signature);
+        Deno.writeTextFileSync(cachePath, JSON.stringify(cache));
+
+        await new Steno(f.configPath, false).build();
+        assertStringIncludes(
+          Deno.readTextFileSync(outputPath),
+          "<p>Hello\u00a0world\u3000again.</p>",
+        );
+      } finally {
+        f.cleanup();
+      }
+    },
+  });
+
+  Deno.test({
     name: "build: reports syntax errors with file path and line/col numbers",
     permissions: { read: true, write: true },
     fn: async () => {
