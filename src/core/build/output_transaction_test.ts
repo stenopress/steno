@@ -7,29 +7,22 @@ import {
   rollbackOutputTransaction,
 } from "./output_transaction.ts";
 
-function realFileSystem(): OutputTransactionFileSystem {
+function failRenames(failures: Partial<Record<number, Error>>): OutputTransactionFileSystem {
+  let calls = 0;
   return {
     lstatSync: (path) => Deno.lstatSync(path),
     makeTempDirSync: (options) => Deno.makeTempDirSync(options),
     removeSync: (path, options) => Deno.removeSync(path, options),
-    renameSync: (oldpath, newpath) => Deno.renameSync(oldpath, newpath),
-  };
-}
-
-function failRename(failureCall: number, error: Error): OutputTransactionFileSystem {
-  const fs = realFileSystem();
-  let calls = 0;
-  return {
-    ...fs,
     renameSync(oldpath, newpath) {
       calls++;
-      if (calls === failureCall) throw error;
-      fs.renameSync(oldpath, newpath);
+      const failure = failures[calls];
+      if (failure) throw failure;
+      Deno.renameSync(oldpath, newpath);
     },
   };
 }
 
-function createTransactionFixture(fs = realFileSystem()): {
+function createTransactionFixture(fs: OutputTransactionFileSystem): {
   root: string;
   outputDir: string;
   transaction: ReturnType<typeof beginOutputTransaction>;
@@ -52,62 +45,43 @@ function cleanup(path: string): void {
 }
 
 export function registerOutputTransactionTests(): void {
-  Deno.test({
-    name: "transactions: permission failure while backing up preserves output",
-    permissions: { read: true, write: true },
-    fn: () => {
-      const fs = failRename(1, new Deno.errors.PermissionDenied("simulated permission failure"));
-      const fixture = createTransactionFixture(fs);
-      try {
-        assertThrows(
-          () => commitOutputTransaction(fixture.transaction),
-          Deno.errors.PermissionDenied,
-        );
-        assertEquals(Deno.readTextFileSync(join(fixture.outputDir, "index.html")), "last-good");
-        rollbackOutputTransaction(fixture.transaction);
-      } finally {
-        cleanup(fixture.root);
-      }
-    },
-  });
-
-  Deno.test({
-    name: "transactions: disk-full promotion failure restores output",
-    permissions: { read: true, write: true },
-    fn: () => {
-      const fs = failRename(2, new Deno.errors.WriteZero("simulated disk full"));
-      const fixture = createTransactionFixture(fs);
-      try {
-        assertThrows(() => commitOutputTransaction(fixture.transaction), Deno.errors.WriteZero);
-        assertEquals(Deno.readTextFileSync(join(fixture.outputDir, "index.html")), "last-good");
-        rollbackOutputTransaction(fixture.transaction);
-      } finally {
-        cleanup(fixture.root);
-      }
-    },
-  });
-
-  Deno.test({
-    name: "transactions: failures at each promotion rename preserve recoverable state",
-    permissions: { read: true, write: true },
-    fn: () => {
-      for (const failureCall of [1, 2, 3]) {
-        const fs = failRename(failureCall, new Deno.errors.Interrupted(`rename ${failureCall}`));
-        const fixture = createTransactionFixture(fs);
-        const backupDir = fixture.transaction.backupDir;
-        Deno.mkdirSync(backupDir);
-        Deno.writeTextFileSync(join(backupDir, "index.html"), "older-backup");
+  const interruption = new Deno.errors.Interrupted("rename interrupted");
+  for (const [step, call, failure, hasBackup] of [
+    [
+      "backing up output",
+      1,
+      new Deno.errors.PermissionDenied("simulated permission failure"),
+      false,
+    ],
+    ["promoting staging", 2, new Deno.errors.WriteZero("simulated disk full"), false],
+    ["retiring an older backup", 1, interruption, true],
+    ["backing up output after retirement", 2, interruption, true],
+    ["promoting staging after retirement", 3, interruption, true],
+  ] as const) {
+    Deno.test({
+      name: `transactions: failure while ${step} preserves recoverable state`,
+      permissions: { read: true, write: true },
+      fn: () => {
+        const fixture = createTransactionFixture(failRenames({ [call]: failure }));
+        const backupFile = join(fixture.transaction.backupDir, "index.html");
         try {
-          assertThrows(() => commitOutputTransaction(fixture.transaction), Deno.errors.Interrupted);
+          if (hasBackup) {
+            Deno.mkdirSync(fixture.transaction.backupDir);
+            Deno.writeTextFileSync(backupFile, "older-backup");
+          }
+          assertEquals(
+            assertThrows(() => commitOutputTransaction(fixture.transaction)),
+            failure,
+          );
           assertEquals(Deno.readTextFileSync(join(fixture.outputDir, "index.html")), "last-good");
-          assertEquals(Deno.readTextFileSync(join(backupDir, "index.html")), "older-backup");
+          if (hasBackup) assertEquals(Deno.readTextFileSync(backupFile), "older-backup");
           rollbackOutputTransaction(fixture.transaction);
         } finally {
           cleanup(fixture.root);
         }
-      }
-    },
-  });
+      },
+    });
+  }
 
   Deno.test({
     name: "transactions: real process termination is recovered on next build",
@@ -121,10 +95,6 @@ export function registerOutputTransactionTests(): void {
       const script = `
         const { beginOutputTransaction } = await import(${JSON.stringify(moduleUrl)});
         const transaction = beginOutputTransaction(${JSON.stringify(outputDir)});
-        Deno.writeTextFileSync(
-          ${JSON.stringify(join(root, "child-stage.txt"))},
-          transaction.stagingDir,
-        );
         Deno.renameSync(transaction.outputDir, transaction.backupDir);
         Deno.exit(137);
       `;
@@ -153,29 +123,18 @@ export function registerOutputTransactionTests(): void {
     name: "transactions: failed recovery reports both promotion and recovery errors",
     permissions: { read: true, write: true },
     fn: () => {
-      const base = realFileSystem();
-      let renameCalls = 0;
-      const fs: OutputTransactionFileSystem = {
-        ...base,
-        renameSync(oldpath, newpath) {
-          renameCalls++;
-          if (renameCalls === 2) {
-            throw new Deno.errors.WriteZero("promotion failed");
-          }
-          if (renameCalls === 3) {
-            throw new Deno.errors.PermissionDenied("restore failed");
-          }
-          base.renameSync(oldpath, newpath);
-        },
-      };
-      const fixture = createTransactionFixture(fs);
+      const promotionError = new Deno.errors.WriteZero("promotion failed");
+      const recoveryError = new Deno.errors.PermissionDenied("restore failed");
+      const fixture = createTransactionFixture(
+        failRenames({ 2: promotionError, 3: recoveryError }),
+      );
       try {
         const error = assertThrows(
           () => commitOutputTransaction(fixture.transaction),
           AggregateError,
           "transaction recovery was incomplete",
         );
-        assertEquals(error.errors.length, 2);
+        assertEquals(error.errors, [promotionError, recoveryError]);
         assert(Deno.statSync(fixture.transaction.backupDir).isDirectory);
       } finally {
         cleanup(fixture.root);
