@@ -68,8 +68,10 @@ no `redirects` are configured, no active page's body contains `{@include`, and e
 built page's source text and output path are unchanged and its output file still exists on disk. Any
 one of these being false forces a full staged rebuild.
 
-The filesystem root and the project working directory cannot be configured as the output because
-neither can be safely promoted.
+Choose a separate directory for generated files. Before starting a transaction, Steno checks the
+output and its sibling backup, including symlink targets. It rejects paths that would replace the
+filesystem root, project working directory, source content, configuration, local theme, or public
+assets directory.
 
 ## Build cache
 

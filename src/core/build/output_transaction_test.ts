@@ -38,7 +38,7 @@ function createTransactionFixture(fs = realFileSystem()): {
   const outputDir = join(root, "dist");
   Deno.mkdirSync(outputDir);
   Deno.writeTextFileSync(join(outputDir, "index.html"), "last-good");
-  const transaction = beginOutputTransaction(outputDir, fs);
+  const transaction = beginOutputTransaction(outputDir, { fs });
   Deno.writeTextFileSync(join(transaction.stagingDir, "index.html"), "next");
   return { root, outputDir, transaction };
 }
