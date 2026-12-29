@@ -362,7 +362,6 @@ export function registerBuildTests(): void {
 
         const outputPath = join(f.outputDir, "index.html");
         const cachePath = join(f.contentDir, ".steno", "build-cache.json");
-        // Recreate the output and cache signature left by the previous minifier.
         Deno.writeTextFileSync(outputPath, "<p>Hello world again.</p>");
         const cache = JSON.parse(Deno.readTextFileSync(cachePath));
         const signature = JSON.parse(cache.signature);
