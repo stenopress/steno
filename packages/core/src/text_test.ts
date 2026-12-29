@@ -32,6 +32,17 @@ Deno.test("minifyCss: keeps required space in selector combinators", () => {
   assertEquals(minifyCss(css), `.a .b > .c{color:red}`);
 });
 
+Deno.test("minifyCss: preserves descendant combinators before pseudo-classes", () => {
+  const css = `
+    .nav :focus, .nav:focus, :is(.nav :focus) { color: red }
+    .nav { &   :focus { color: blue } }
+  `;
+  assertEquals(
+    minifyCss(css),
+    ".nav :focus,.nav:focus,:is(.nav :focus){color:red}.nav{& :focus{color:blue}}",
+  );
+});
+
 Deno.test("minifyCss: handles empty input", () => {
   assertEquals(minifyCss(""), "");
   assertEquals(minifyCss("   \n\t  "), "");
@@ -50,6 +61,11 @@ Deno.test("minifyHtml: strips comments and collapses whitespace", () => {
 Deno.test("minifyHtml: keeps required space between inline elements", () => {
   const html = `<b>Hello</b> <b>World</b>`;
   assertEquals(minifyHtml(html), `<b>Hello</b> <b>World</b>`);
+});
+
+Deno.test("minifyHtml: preserves non-breaking and ideographic spaces", () => {
+  const html = " \t\u00a0<p>Hello\u00a0\u00a0world\n\t\f\r \u3000again</p>\u3000 \n";
+  assertEquals(minifyHtml(html), "\u00a0<p>Hello\u00a0\u00a0world \u3000again</p>\u3000");
 });
 
 Deno.test("minifyHtml: preserves <pre> content verbatim", () => {
