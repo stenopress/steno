@@ -26,7 +26,12 @@ import {
   promptYesNo,
   toYamlString,
 } from "./prompt_input.ts";
-import { checkProjectOverwrite } from "./project_files.ts";
+import {
+  checkProjectOverwrite,
+  ISOLATED_PLUGIN_LOCKFILE,
+  type PluginTaskPermissions,
+  projectTaskCommands,
+} from "./project_files.ts";
 
 export { c, heading, paint } from "./terminal.ts";
 
@@ -41,9 +46,14 @@ export interface ProjectOptions {
   author?: string;
   /** Official plugins added to the generated configuration. */
   plugins?: PluginChoice[];
-  /** Community plugin package specifiers (e.g. `jsr:@user/plugin-name`)
-   * added to the generated configuration in isolated mode. */
+  /** Versioned JSR or npm packages added in isolated mode. */
   communityPlugins?: string[];
+  /** Selected community specifiers explicitly allowed to write within the project. */
+  communityPluginWrite?: string[];
+  /** Public base URL used when SEO is selected. */
+  siteUrl?: string;
+  /** Directory of Markdown files used when Docs sync is selected. */
+  docsSource?: string;
   /** Official theme used by the generated project. */
   theme?: ThemeChoice;
   /** Community theme package specifier (e.g. `jsr:@user/theme-name`),
@@ -124,6 +134,7 @@ const OFFICIAL_PLUGINS: Record<
     label: string;
     description: string;
     package: string;
+    tasks?: PluginTaskPermissions;
   }
 > = {
   tailwind: {
@@ -131,6 +142,7 @@ const OFFICIAL_PLUGINS: Record<
     description:
       "Compiles Tailwind utility classes used in your content and templates during the build",
     package: "jsr:@steno/plugin-tailwind",
+    tasks: { localTemp: true, run: ["npm", "npx"] },
   },
   shiki: {
     label: "Shiki syntax highlighting",
@@ -162,8 +174,37 @@ const OFFICIAL_PLUGINS: Record<
     label: "Image optimization",
     description: "Resizes and optimizes images referenced by your theme's assets",
     package: "jsr:@steno/plugin-image",
+    tasks: { sys: ["cpus", "networkInterfaces", "hostname"], ffi: true },
   },
 };
+
+export const OFFICIAL_PLUGIN_CHOICES = Object.keys(OFFICIAL_PLUGINS) as PluginChoice[];
+const officialItems = OFFICIAL_PLUGIN_CHOICES.map((key) => ({ key, ...OFFICIAL_PLUGINS[key] }));
+
+const COMMUNITY_PLUGIN_SPECIFIER =
+  /^(?:jsr:@[\w-]+\/[\w-]+|npm:(?:@[\w.-]+\/)?[\w.-]+)@\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?(?:\/[\w./-]+)?$/;
+
+function requireCommunitySpecifier(pkg: string): void {
+  if (!COMMUNITY_PLUGIN_SPECIFIER.test(pkg)) {
+    throw new OnboardingError(
+      `Community plugin "${pkg}" must be a JSR or npm specifier with an exact version (e.g. jsr:@user/plugin-name@1.2.3).`,
+    );
+  }
+}
+
+function promptCommunityPlugin(): string | undefined {
+  while (true) {
+    const pkg = promptPackageSpecifier("jsr:@user/plugin-name@1.2.3");
+    if (!pkg) return;
+    try {
+      requireCommunitySpecifier(pkg);
+      return pkg;
+    } catch (error) {
+      if (!(error instanceof OnboardingError)) throw error;
+      console.log(paint(c.yellow, `  ⚠  ${error.message}`));
+    }
+  }
+}
 
 /** Thrown when scaffolding fails for an expected reason (e.g. files already
  * exist). Catching this lets callers do `Deno.exit(1)` cleanly. */
@@ -262,12 +303,6 @@ const ADD_COMMUNITY_LABEL = "Add a community plugin";
 /** Interactive arrow-key/space checkbox list of official plugins, plus a
  * row that opens a text prompt for a custom community package specifier. */
 function selectPluginsInteractive(): PluginSelection {
-  const officialItems = (Object.keys(OFFICIAL_PLUGINS) as PluginChoice[]).map((key) => ({
-    key,
-    label: OFFICIAL_PLUGINS[key].label,
-    description: OFFICIAL_PLUGINS[key].description,
-  }));
-
   const selectedOfficial = new Set<number>();
   const communityPackages: string[] = [];
   const selectedCommunity = new Set<number>();
@@ -371,7 +406,7 @@ function selectPluginsInteractive(): PluginSelection {
         if (row.type === "add-community") {
           setRawMode(false);
           writeTerminal(`${ESC}?25h`);
-          const pkg = promptPackageSpecifier();
+          const pkg = promptCommunityPlugin();
           setRawMode(true);
           writeTerminal(`${ESC}?25l`);
           if (pkg) {
@@ -407,26 +442,15 @@ function selectPlugins(): PluginSelection {
   heading("Choose Plugins");
   console.log();
 
-  const items = (Object.keys(OFFICIAL_PLUGINS) as PluginChoice[]).map((key) => ({
-    key,
-    label: OFFICIAL_PLUGINS[key].label,
-    description: OFFICIAL_PLUGINS[key].description,
-  }));
-
   if (!isInteractiveTerminal()) {
     console.log(`  ${paint(c.gray, "Official plugins available in this starter:")}`);
-    for (const item of items) {
-      console.log(
-        `  ${paint(c.purple, "•")} ${item.label}  ${paint(
-          c.gray,
-          `(${OFFICIAL_PLUGINS[item.key].package})`,
-        )}`,
-      );
+    for (const item of officialItems) {
+      console.log(`  ${paint(c.purple, "•")} ${item.label}  ${paint(c.gray, `(${item.package})`)}`);
     }
     console.log();
 
     const plugins: PluginChoice[] = [];
-    for (const item of items) {
+    for (const item of officialItems) {
       if (promptYesNo(`Add ${item.label}?`, false)) {
         plugins.push(item.key);
       }
@@ -434,7 +458,7 @@ function selectPlugins(): PluginSelection {
 
     const community: string[] = [];
     while (promptYesNo("Add a community plugin?", false)) {
-      const pkg = promptPackageSpecifier();
+      const pkg = promptCommunityPlugin();
       if (pkg) community.push(pkg);
     }
 
@@ -447,7 +471,12 @@ function selectPlugins(): PluginSelection {
   return selectPluginsInteractive();
 }
 
-function toPluginList(plugins: PluginChoice[], community: string[]): string {
+function toPluginList(
+  plugins: PluginChoice[],
+  community: string[],
+  communityWrite: Set<string>,
+  options: Partial<Record<PluginChoice, Record<string, string>>>,
+): string {
   if (plugins.length === 0 && community.length === 0) return "";
 
   return [
@@ -455,8 +484,17 @@ function toPluginList(plugins: PluginChoice[], community: string[]): string {
     ...plugins.flatMap((plugin) => [
       `  - package: ${toYamlString(OFFICIAL_PLUGINS[plugin].package)}`,
       "    mode: trusted",
+      ...(options[plugin] ? ["    options:"] : []),
+      ...Object.entries(options[plugin] ?? {}).map(
+        ([name, value]) => `      ${name}: ${toYamlString(value)}`,
+      ),
     ]),
-    ...community.flatMap((pkg) => [`  - package: ${toYamlString(pkg)}`, "    mode: isolated"]),
+    ...community.flatMap((pkg) => [
+      `  - package: ${toYamlString(pkg)}`,
+      "    mode: isolated",
+      `    lockFile: ./${ISOLATED_PLUGIN_LOCKFILE}`,
+      ...(communityWrite.has(pkg) ? ['    permissions: { write: ["."] }'] : []),
+    ]),
     "",
   ].join("\n");
 }
@@ -473,9 +511,7 @@ export function parsePluginChoices(value?: string): PluginChoice[] {
       continue;
     }
     throw new OnboardingError(
-      `Unknown plugin "${rawChoice.trim()}". Available plugins: ${Object.keys(
-        OFFICIAL_PLUGINS,
-      ).join(", ")}.`,
+      `Unknown plugin "${rawChoice.trim()}". Available plugins: ${OFFICIAL_PLUGIN_CHOICES.join(", ")}.`,
     );
   }
 
@@ -503,6 +539,11 @@ export function parseThemeChoice(value?: string): ThemeChoice | undefined {
  */
 export function checkOverwrite(paths: string[]): void {
   checkProjectOverwrite(paths, OnboardingError);
+}
+
+function isInside(parent: string, path: string): boolean {
+  const suffix = relative(parent, path);
+  return !isAbsolute(suffix) && !suffix.split(/[\\/]/).includes("..");
 }
 
 function localThemeSpecifier(path: string): string {
@@ -538,6 +579,30 @@ export async function runOnboarding(
   }
   plugins ??= [];
   communityPlugins ??= [];
+  for (const pkg of communityPlugins) requireCommunitySpecifier(pkg);
+  const communityWrite = new Set(options?.communityPluginWrite ?? []);
+  for (const pkg of communityWrite) {
+    if (!communityPlugins.includes(pkg)) {
+      throw new OnboardingError(`Write access requires selecting community plugin "${pkg}".`);
+    }
+  }
+
+  const pluginOptions: Partial<Record<PluginChoice, Record<string, string>>> = {};
+  if (plugins.includes("seo")) {
+    const siteUrl = options?.siteUrl ?? promptWithDefault("Public site URL", "https://example.com");
+    const url = URL.parse(siteUrl);
+    if (!url || !["http:", "https:"].includes(url.protocol) || !url.hostname) {
+      throw new OnboardingError("The SEO site URL must be an absolute HTTP or HTTPS URL.");
+    }
+    pluginOptions.seo = { siteUrl };
+  }
+  const docsSource = plugins.includes("docs")
+    ? (options?.docsSource ?? promptWithDefault("Docs sync source directory", "docs-source"))
+    : undefined;
+  const docsSourcePath = docsSource === undefined ? undefined : resolve(projectRoot, docsSource);
+  if (docsSource !== undefined) {
+    pluginOptions.docs = { sourceDir: docsSource, layout: "layout" };
+  }
 
   const advanced = options?.advanced ?? false;
   if (advanced) {
@@ -589,6 +654,41 @@ export async function runOnboarding(
     }
   }
 
+  if (docsSourcePath !== undefined) {
+    const target = join(contentDirPath, "docs");
+    if (isInside(target, docsSourcePath)) {
+      throw new OnboardingError(
+        "The Docs sync source must be outside the generated docs directory.",
+      );
+    }
+    try {
+      if (!Deno.statSync(docsSourcePath).isDirectory) {
+        throw new OnboardingError(`Docs sync source "${docsSource}" must be a directory.`);
+      }
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+      if (docsSource !== "docs-source") {
+        throw new OnboardingError(
+          `Docs sync source "${docsSource}" must be an existing directory.`,
+        );
+      }
+    }
+  }
+
+  const taskOptions = {
+    configPath: relative(projectRoot, configPath),
+    docsSource:
+      docsSourcePath !== undefined && !isInside(projectRoot, docsSourcePath)
+        ? docsSourcePath
+        : undefined,
+    communityPlugins,
+    permissions: plugins.map((plugin) => OFFICIAL_PLUGINS[plugin].tasks),
+  };
+  const [buildCommand, devCommand] = projectTaskCommands(
+    `jsr:@steno/steno@${stenoVersion}`,
+    taskOptions,
+  );
+
   if (!options?.force) {
     checkOverwrite([configPath, homePagePath]);
   }
@@ -596,8 +696,9 @@ export async function runOnboarding(
   heading("Scaffolding");
   console.log();
 
-  for (const dir of [stenoConfigDir]) {
-    Deno.mkdirSync(dir, { recursive: true });
+  Deno.mkdirSync(stenoConfigDir, { recursive: true });
+  if (docsSource === "docs-source" && docsSourcePath) {
+    Deno.mkdirSync(docsSourcePath, { recursive: true });
   }
 
   // config.yml
@@ -606,7 +707,7 @@ export async function runOnboarding(
     `title: ${toYamlString(title)}
 description: ${toYamlString(description)}
 author: ${toYamlString(author)}
-${toPluginList(plugins, communityPlugins)}contentDir: ${toYamlString(contentDirName)}
+${toPluginList(plugins, communityPlugins, communityWrite, pluginOptions)}contentDir: ${toYamlString(contentDirName)}
 output: ${toYamlString(outputDirName)}
 devPort: ${devPort}
 shortUrls: ${shortUrls}
@@ -630,9 +731,6 @@ Your Steno site is ready. Edit this page at \`${contentDirName}/index.md\`.
 `,
   );
 
-  const configArgument = `'${relative(projectRoot, configPath).replaceAll("\\", "/").replaceAll("'", "'\\''")}'`;
-  const buildCommand = `deno run --allow-read=. --allow-write=. --allow-net=jsr.io --allow-env jsr:@steno/steno@${stenoVersion} build --config ${configArgument}`;
-  const devCommand = `deno run --allow-read=. --allow-write=. --allow-net=127.0.0.1,0.0.0.0,jsr.io --allow-env jsr:@steno/steno@${stenoVersion} dev --config ${configArgument}`;
   const existingDenoConfig = [denoJsonPath, join(projectRoot, "deno.jsonc")].some((path) => {
     try {
       Deno.statSync(path);
@@ -643,14 +741,12 @@ Your Steno site is ready. Edit this page at \`${contentDirName}/index.md\`.
     }
   });
   if (!existingDenoConfig) {
+    const [build, dev] = projectTaskCommands("@steno/steno", taskOptions);
     Deno.writeTextFileSync(
       denoJsonPath,
       JSON.stringify(
         {
-          tasks: {
-            build: buildCommand.replace(`jsr:@steno/steno@${stenoVersion}`, "@steno/steno"),
-            dev: devCommand.replace(`jsr:@steno/steno@${stenoVersion}`, "@steno/steno"),
-          },
+          tasks: { build, dev },
           imports: { "@steno/steno": `jsr:@steno/steno@${stenoVersion}` },
         },
         null,

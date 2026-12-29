@@ -26,7 +26,8 @@ deno create jsr:@steno/init -- --advanced
 ```
 
 Every prompt can be skipped with a flag - run `deno create jsr:@steno/init -- --help` for the full
-list, including `--plugins`, `--community-plugins`, `--theme`, `--community-theme`, `--local-theme`,
+list, including `--plugins`, `--site-url`, `--docs-source`, `--community-plugins`, `--theme`,
+`--community-theme`, `--local-theme`,
 `--content-dir`, `--output-dir`, `--dev-port`, `--short-urls`, `--steno-version`, and
 `--theme-version`.
 
@@ -70,9 +71,28 @@ theme first with `deno run -A jsr:@steno/init/create-theme my-theme`, then selec
 | `og`       | `jsr:@steno/plugin-og`       | Auto-generates Open Graph preview images and `og:image` tags   |
 | `image`    | `jsr:@steno/plugin-image`    | Resizes and optimizes images referenced by your theme's assets |
 
-Official plugins are declared as `mode: trusted` and run in-process with the permissions granted to
-Steno. **Community plugins** (any package specifier you type in) are declared as `mode: isolated`
-and run in a separate Deno process instead - see [plugin sandbox](../../docs/plugin_sandbox.md).
+The initializer writes unversioned JSR specifiers for official plugins in `mode: trusted`. It
+prompts for the public URL when SEO is selected (`--site-url`, default `https://example.com`) and
+the Markdown source when Docs sync is selected (`--docs-source`, default `docs-source`). The
+initializer creates the default source directory. Supply an existing directory to use another
+source. Replace the example URL before deploying.
+
+The generated build and dev tasks grant the permissions the selected official plugins need.
+Tailwind uses the project as its temporary directory and requires Node.js with `npm` and `npx`
+on your PATH.
+
+Community plugins require a JSR or npm specifier with an exact version, such as
+`jsr:@user/plugin-name@1.2.3`. The generated tasks populate `deno.plugins.lock` before starting Steno.
+Community plugins run in `mode: isolated` without runtime permissions by default. To opt a
+selected plugin into project-wide writes, pass its full specifier to `--community-plugin-write`.
+For example, the Search plugin in isolated mode needs to write its index to the staging output:
+
+```sh
+deno create jsr:@steno/init -- --community-plugins jsr:@steno/plugin-search@1.0.1 \
+  --community-plugin-write jsr:@steno/plugin-search@1.0.1
+```
+
+See the [plugin sandbox](../../docs/plugin_sandbox.md) for other plugin-specific permissions.
 
 ## Building a theme or plugin
 
