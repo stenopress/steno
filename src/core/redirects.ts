@@ -27,10 +27,10 @@ function buildRedirectHtml(to: string): string {
  * since `from` may contain `..` segments.
  */
 function resolveRedirectOutputPath(outputDir: string, from: string, shortUrls: boolean): string {
-  // normalise leading slash
-  const clean = from.replace(/^\//, "");
-
-  return shortUrls ? join(outputDir, clean, "index.html") : join(outputDir, `${clean}.html`);
+  const clean = from.slice(1);
+  if (from.endsWith(".html")) return join(outputDir, clean);
+  if (from.endsWith("/") || shortUrls) return join(outputDir, clean, "index.html");
+  return join(outputDir, `${clean}.html`);
 }
 
 /**
