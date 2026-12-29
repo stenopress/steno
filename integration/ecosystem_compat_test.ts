@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { dirname, fromFileUrl, join } from "@std/path";
+import { bundledThemeLocalPath, bundledThemeSources } from "../src/theme/theme.ts";
 
 const integrationDir = dirname(fromFileUrl(import.meta.url));
 const repositoryRoot = dirname(integrationDir);
@@ -283,9 +284,9 @@ for (const [name, assets] of [
     name: `ecosystem: bundled ${name} builds with assets`,
     permissions: { env: true, read: true, run: true, write: true },
     fn: async () => {
-      const root = await createFixture({
-        theme: join(repositoryRoot, "packages", name),
-      });
+      const theme = bundledThemeLocalPath(bundledThemeSources[`jsr:@steno/${name}`]);
+      assert(theme, `expected a bundled directory for ${name}`);
+      const root = await createFixture({ theme });
       try {
         await build(root);
         const html = await Deno.readTextFile(join(root, "dist", "index.html"));
