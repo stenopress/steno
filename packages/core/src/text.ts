@@ -160,20 +160,11 @@ export function minifyHtml(html: string): string {
       index = tagEnd;
 
       if (!closing && HTML_RAW_TAG_PATTERN.test(tagName)) {
-        const closeTag = `</${tagName.toLowerCase()}`;
-        let _rawEnd = length;
-        let search = index;
-        while (true) {
-          const found = html.indexOf("</", search);
-          if (found === -1) break;
-          if (html.slice(found, found + closeTag.length).toLowerCase() === closeTag) {
-            _rawEnd = found;
-            break;
-          }
-          search = found + 2;
-        }
-        out += html.slice(index, _rawEnd);
-        index = _rawEnd;
+        const closeTag = new RegExp(`</${tagName}`, "gi");
+        closeTag.lastIndex = index;
+        const rawEnd = closeTag.exec(html)?.index ?? length;
+        out += html.slice(index, rawEnd);
+        index = rawEnd;
       }
       continue;
     }
