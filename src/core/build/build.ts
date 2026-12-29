@@ -193,13 +193,16 @@ export async function buildSite({
     );
     const previousPages = new Map<string, BuildStateEntry>();
 
-    if (state?.signature === buildSignature) {
-      for (const [k, v] of state.pages) previousPages.set(k, v);
-    } else {
-      const diskCache = await loadPersistentBuildCache(cachePath);
-      if (diskCache?.signature === buildSignature) {
-        for (const [k, v] of toBuildStatePageMap(diskCache.pages)) {
-          previousPages.set(k, v);
+    // A recovered backup can predate both the in-memory and persistent caches.
+    if (!transaction.recovered) {
+      if (state?.signature === buildSignature) {
+        for (const [k, v] of state.pages) previousPages.set(k, v);
+      } else {
+        const diskCache = await loadPersistentBuildCache(cachePath);
+        if (diskCache?.signature === buildSignature) {
+          for (const [k, v] of toBuildStatePageMap(diskCache.pages)) {
+            previousPages.set(k, v);
+          }
         }
       }
     }
@@ -216,6 +219,7 @@ export async function buildSite({
           : undefined,
     }));
     let canSkipUnchangedBuild =
+      !transaction.recovered &&
       !opaqueInputs &&
       theme === undefined &&
       plugins.length === 0 &&

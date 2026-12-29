@@ -96,7 +96,7 @@ async function replacePlugins(steno: Steno, plugins: StenoPlugin[]): Promise<voi
   internals.plugins = plugins;
 }
 
-async function trackLayoutRenders(steno: Steno, rendered: string[]): Promise<void> {
+export async function trackLayoutRenders(steno: Steno, rendered: string[]): Promise<void> {
   const internals = steno as unknown as {
     runtimeLoadingPromise: Promise<unknown>;
     theme?: Theme;
@@ -548,10 +548,7 @@ export function registerBuildTests(): void {
 
       const cachePath = join(f.contentDir, ".steno", "build-cache.json");
 
-      const firstRendered: string[] = [];
-      const firstSteno = new Steno(f.configPath, false);
-      await trackLayoutRenders(firstSteno, firstRendered);
-      await firstSteno.build();
+      await new Steno(f.configPath, false).build();
       assertStringIncludes(Deno.readTextFileSync(cachePath), '"signature"');
 
       f.writePage("about.md", `---\ntitle: "About"\n---\nUpdated from new process.`);
@@ -573,6 +570,56 @@ export function registerBuildTests(): void {
       assertThrows(() => Deno.statSync(join(f.outputDir, "about.html")), Deno.errors.NotFound);
 
       f.cleanup();
+    },
+  });
+
+  Deno.test({
+    name: "build: deleting dist regenerates current HTML across repeated builds",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const f = createFixture();
+      try {
+        f.writeConfig();
+        const build = async () => {
+          await new Steno(f.configPath, false).build();
+          return Deno.readTextFileSync(join(f.outputDir, "index.html"));
+        };
+        f.writePage("index.md", "Version one");
+        assertStringIncludes(await build(), "Version one");
+        f.writePage("index.md", "Version two");
+        assertStringIncludes(await build(), "Version two");
+
+        Deno.removeSync(f.outputDir, { recursive: true });
+        assertStringIncludes(await build(), "Version two");
+        assertStringIncludes(await build(), "Version two");
+      } finally {
+        f.cleanup();
+      }
+    },
+  });
+
+  Deno.test({
+    name: "build: a recovered backup can be older than the persistent cache",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const f = createFixture();
+      try {
+        f.writeConfig();
+        f.writePage("index.md", "Current page");
+        await new Steno(f.configPath, false).build();
+        const backup = join(f.tempDir, ".dist.steno-backup");
+        Deno.renameSync(f.outputDir, backup);
+        Deno.writeTextFileSync(join(backup, "index.html"), "Older page");
+
+        await new Steno(f.configPath, false).build();
+        assertStringIncludes(
+          Deno.readTextFileSync(join(f.outputDir, "index.html")),
+          "Current page",
+        );
+        assertThrows(() => Deno.statSync(backup), Deno.errors.NotFound);
+      } finally {
+        f.cleanup();
+      }
     },
   });
 

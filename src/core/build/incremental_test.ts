@@ -1,7 +1,7 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { Steno } from "../../../mod.ts";
-import type { Theme } from "../../theme/theme.ts";
+import { trackLayoutRenders } from "./build_test.ts";
 
 interface Fixture {
   root: string;
@@ -51,18 +51,7 @@ function createFixture(): Fixture {
 
 async function buildAndCount(configPath: string, rendered: string[]): Promise<void> {
   const steno = new Steno(configPath, false);
-  const internals = steno as unknown as {
-    runtimeLoadingPromise: Promise<void>;
-    theme: Theme;
-  };
-  await internals.runtimeLoadingPromise;
-  const theme = internals.theme;
-  const originalRenderLayout = theme.renderLayout.bind(theme);
-  theme.renderLayout = async (...args: Parameters<Theme["renderLayout"]>) => {
-    const [name, content] = args;
-    rendered.push(`${name}:${content}`);
-    return await originalRenderLayout(...args);
-  };
+  await trackLayoutRenders(steno, rendered);
   await steno.build();
 }
 
@@ -318,7 +307,6 @@ Deno.test({
       f.write("posts/two.md", `---\ntitle: Second post\n---\nSecond body.`);
       await buildAndCount(configPath, rendered);
 
-      assertEquals(rendered.length, 2);
       assertEquals(rendered.map((entry) => entry.split(":", 1)[0]).sort(), ["layout", "posts"]);
       assertStringIncludes(
         Deno.readTextFileSync(join(f.output, "posts-index.html")),
