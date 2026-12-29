@@ -94,7 +94,7 @@ theme (`theme.yaml`) has its own equivalent - `extends` - covered next.
 
 ## Extending a directory theme
 
-A directory theme (`theme.yaml`) overrides another directory theme by setting `extends`:
+A directory theme (`theme.yaml`) inherits and overrides a base theme by setting `extends`:
 
 ```yaml
 # theme.yaml
@@ -111,13 +111,10 @@ theme/
 ```
 
 `extends` accepts one of the three bundled specifiers (`jsr:@steno/theme-minimal`,
-`jsr:@steno/theme-docs-minimal`, `jsr:@steno/theme-marketing-minimal`, resolved from Steno's own
-packaged copy, no network request) or a local path starting with `.`, `/`, or `file://` - relative
-paths resolve against the extending theme's own directory, not the current working directory, so the
-theme keeps working regardless of where `steno build` runs from. Arbitrary `jsr:`, `npm:`, or
-`https:` module specifiers aren't accepted here - a directory theme's `extends` always resolves to
-another `theme.yaml` directory, never an importable `StenoTheme` module; use `mergeTheme` from a
-module theme instead if you need that.
+`jsr:@steno/theme-docs-minimal`, `jsr:@steno/theme-marketing-minimal`) or a local path starting
+with `.`, `/`, or `file://`. Steno uses the bundled theme directory when available and imports
+the corresponding JSR module otherwise. Relative paths resolve against the extending theme's
+directory. To extend another package, use `mergeTheme` in a module theme.
 
 Layouts, components, assets, `configSchema`, and `defaultConfig` merge exactly like `mergeTheme`
 above: a file the child theme redeclares (same layout name, same component key, same asset path)
