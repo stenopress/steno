@@ -16,7 +16,8 @@ export async function hashContent(content: string): Promise<string> {
 
 /**
  * Minifies CSS: strips comments, collapses runs of whitespace to a single
- * space, and trims the space around `{ } : ; ,`. String literals (quoted
+ * space, and trims whitespace around `{ } ; ,` and after `:`. Whitespace
+ * before `:` can be a descendant combinator. String literals (quoted
  * values, `url(...)`) are left untouched so their contents survive intact.
  *
  * This is a small hand-rolled pass, not a full CSS parser - it favors safety
@@ -75,11 +76,12 @@ export function minifyCss(css: string): string {
     if (/\s/.test(char)) {
       let cursor = index;
       while (cursor < length && /\s/.test(css[cursor])) cursor++;
-      const prev = out[out.length - 1];
-      const next = css[cursor];
-      const skippable = (ch: string | undefined) => ch !== undefined && /[{}:;,]/.test(ch);
-      // only keep a single space if it's between two non-skippable characters
-      if (!skippable(prev) && !skippable(next) && out.length > 0 && next !== undefined) {
+      if (
+        out.length > 0 &&
+        cursor < length &&
+        !/[{}:;,]/.test(out[out.length - 1]) &&
+        !/[{};,]/.test(css[cursor])
+      ) {
         out += " ";
       }
       index = cursor;
@@ -105,13 +107,13 @@ export function minifyCss(css: string): string {
 
 /** Elements whose content is significant or non-HTML and must survive minification untouched. */
 const HTML_RAW_TAG_PATTERN = /^(?:script|style|pre|textarea)$/i;
+const HTML_WHITESPACE = /[ \t\n\f\r]/;
 
 /**
  * Minifies HTML: strips comments (conditional comments like `<!--[if IE]-->`
- * are kept as-is) and collapses runs of whitespace in text content down to a
- * single space. Never removes a run entirely, since browsers already
- * collapse whitespace to one space when rendering normal flow - this only
- * removes bytes that were already invisible.
+ * are kept as-is) and collapses runs of HTML ASCII whitespace in text content
+ * down to a single space. Keeps one space for each interior run to match
+ * whitespace collapsing in normal flow.
  *
  * Tag markup and attribute values are copied through untouched, and the
  * contents of `<script>`, `<style>`, `<pre>`, and `<textarea>` elements are
@@ -158,27 +160,18 @@ export function minifyHtml(html: string): string {
       index = tagEnd;
 
       if (!closing && HTML_RAW_TAG_PATTERN.test(tagName)) {
-        const closeTag = `</${tagName.toLowerCase()}`;
-        let _rawEnd = length;
-        let search = index;
-        while (true) {
-          const found = html.indexOf("</", search);
-          if (found === -1) break;
-          if (html.slice(found, found + closeTag.length).toLowerCase() === closeTag) {
-            _rawEnd = found;
-            break;
-          }
-          search = found + 2;
-        }
-        out += html.slice(index, _rawEnd);
-        index = _rawEnd;
+        const closeTag = new RegExp(`</${tagName}`, "gi");
+        closeTag.lastIndex = index;
+        const rawEnd = closeTag.exec(html)?.index ?? length;
+        out += html.slice(index, rawEnd);
+        index = rawEnd;
       }
       continue;
     }
 
-    if (/\s/.test(html[index])) {
+    if (HTML_WHITESPACE.test(html[index])) {
       let cursor = index;
-      while (cursor < length && /\s/.test(html[cursor])) cursor++;
+      while (cursor < length && HTML_WHITESPACE.test(html[cursor])) cursor++;
       out += " ";
       index = cursor;
       continue;
@@ -188,7 +181,11 @@ export function minifyHtml(html: string): string {
     index++;
   }
 
-  return out.trim();
+  let start = 0;
+  let end = out.length;
+  while (start < end && HTML_WHITESPACE.test(out[start])) start++;
+  while (end > start && HTML_WHITESPACE.test(out[end - 1])) end--;
+  return out.slice(start, end);
 }
 
 /** Returns whether `value` contains any ASCII control characters. */
