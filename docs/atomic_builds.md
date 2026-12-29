@@ -20,8 +20,12 @@ If parsing, rendering, a plugin, a hook, an asset copy, redirect generation, or 
 - the persistent cache is not advanced.
 
 Promotion moves the previous output to a sibling backup and then renames the staged tree into place.
-If the second rename fails, Steno restores the backup. On the next build, Steno also recovers a
-backup left by a process interruption during this narrow promotion window.
+After a successful promotion, Steno removes the backup. Deleting `dist/` then causes the next build
+to regenerate it from the current source.
+
+If the second rename fails, Steno restores the backup. If the process stops between renames, the
+next build restores the missing output before rendering. It rebuilds pages from source because the
+backup may be older than the build cache.
 
 Because portable filesystems can't replace a non-empty directory with one universal atomic syscall,
 you may see a brief path transition during promotion. Steno guarantees transactional rollback and
@@ -108,8 +112,8 @@ the next successful build.
 
 While a build runs, Steno creates a sibling directory next to the configured output directory named
 `.<output-name>.steno-stage-<id>`. On promotion, the previous output is moved to
-`.<output-name>.steno-backup` and then the staged tree is renamed into place; a leftover backup from
-an interrupted promotion is named `.<output-name>.steno-backup.retired-<id>`. These directories live
-beside `dist/` (or your configured output), not inside it. Add `.<output-name>.steno-stage-*`,
+`.<output-name>.steno-backup` before the staged tree takes its place. If a backup already exists alongside
+the output, Steno first moves it to `.<output-name>.steno-backup.retired-<id>`. These directories
+live beside `dist/` (or your configured output), not inside it. Add `.<output-name>.steno-stage-*`,
 `.<output-name>.steno-backup`, and `.<output-name>.steno-backup.retired-*` to `.gitignore` and to
 any custom watcher or deployment script alongside the output directory itself.

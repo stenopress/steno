@@ -6,6 +6,7 @@ export interface OutputTransaction {
   outputDir: string;
   stagingDir: string;
   backupDir: string;
+  recovered?: boolean;
   fs: OutputTransactionFileSystem;
 }
 
@@ -116,7 +117,8 @@ export function beginOutputTransaction(
   ensureParentDirSync(absoluteOutput);
 
   // Recover a prior promotion interrupted after output was moved to backup.
-  if (!pathExists(absoluteOutput, fs) && pathExists(backupDir, fs)) {
+  const recovered = !pathExists(absoluteOutput, fs) && pathExists(backupDir, fs);
+  if (recovered) {
     fs.renameSync(backupDir, absoluteOutput);
   }
 
@@ -124,7 +126,7 @@ export function beginOutputTransaction(
     dir: parent,
     prefix: `.${name}.steno-stage-`,
   });
-  return { outputDir: absoluteOutput, stagingDir, backupDir, fs };
+  return { outputDir: absoluteOutput, stagingDir, backupDir, recovered, fs };
 }
 
 export function commitOutputTransaction(transaction: OutputTransaction): void {
@@ -173,14 +175,13 @@ export function commitOutputTransaction(transaction: OutputTransaction): void {
     throw error;
   }
 
-  if (previousBackup) {
+  for (const backup of [outputBackedUp ? backupDir : undefined, previousBackup]) {
+    if (!backup) continue;
     try {
-      fs.removeSync(previousBackup, { recursive: true });
+      fs.removeSync(backup, { recursive: true });
     } catch (error) {
       console.warn(
-        `Build committed, but failed to remove retired backup "${previousBackup}": ${errorMessage(
-          error,
-        )}`,
+        `Build committed, but failed to remove backup "${backup}": ${errorMessage(error)}`,
       );
     }
   }

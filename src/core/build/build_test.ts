@@ -577,6 +577,56 @@ export function registerBuildTests(): void {
   });
 
   Deno.test({
+    name: "build: deleting dist regenerates current HTML across repeated builds",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const f = createFixture();
+      try {
+        f.writeConfig();
+        const build = async () => {
+          await new Steno(f.configPath, false).build();
+          return Deno.readTextFileSync(join(f.outputDir, "index.html"));
+        };
+        f.writePage("index.md", "Version one");
+        assertStringIncludes(await build(), "Version one");
+        f.writePage("index.md", "Version two");
+        assertStringIncludes(await build(), "Version two");
+
+        Deno.removeSync(f.outputDir, { recursive: true });
+        assertStringIncludes(await build(), "Version two");
+        assertStringIncludes(await build(), "Version two");
+      } finally {
+        f.cleanup();
+      }
+    },
+  });
+
+  Deno.test({
+    name: "build: a recovered backup can be older than the persistent cache",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const f = createFixture();
+      try {
+        f.writeConfig();
+        f.writePage("index.md", "Current page");
+        await new Steno(f.configPath, false).build();
+        const backup = join(f.tempDir, ".dist.steno-backup");
+        Deno.renameSync(f.outputDir, backup);
+        Deno.writeTextFileSync(join(backup, "index.html"), "Older page");
+
+        await new Steno(f.configPath, false).build();
+        assertStringIncludes(
+          Deno.readTextFileSync(join(f.outputDir, "index.html")),
+          "Current page",
+        );
+        assertThrows(() => Deno.statSync(backup), Deno.errors.NotFound);
+      } finally {
+        f.cleanup();
+      }
+    },
+  });
+
+  Deno.test({
     name: "build: a data file change forces a rebuild instead of stale output",
     permissions: { read: true, write: true },
     fn: async () => {
