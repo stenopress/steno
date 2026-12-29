@@ -40,6 +40,35 @@ export function registerHeadTests(): void {
     assertEquals(merged[2], { tag: "script", src: "/app.js", defer: true });
   });
 
+  Deno.test("head: repeated page images survive with and without a site default", () => {
+    const images = [
+      { property: "og:image", content: "first.jpg" },
+      { property: "og:image", content: "second.jpg" },
+    ];
+    assertEquals(mergeHeadTags([], images), images);
+    assertEquals(mergeHeadTags([{ property: "og:image", content: "site.jpg" }], images), images);
+    const title = { name: "title", content: "Site" };
+    const defaults = [
+      { property: "og:image", content: "site.jpg" },
+      title,
+      { property: "og:image", content: "other.jpg" },
+    ];
+    assertEquals(mergeHeadTags(defaults, images), [images[0], title, images[1]]);
+  });
+
+  Deno.test("head: dollar sequences in attributes and scripts stay literal", () => {
+    const tags = validateHeadTags([
+      { name: "description", content: "Save $$5 with $& now" },
+      { tag: "script", content: "const price = '$$ $& $1';" },
+    ]);
+    const rendered = renderHeadTags(tags);
+    assertEquals(injectHeadTags("<head></HEAD>", tags), "<head>" + rendered + "\n</HEAD>");
+    assertEquals(
+      injectHeadTags('<body class="post">', tags),
+      "<head>\n" + rendered + '\n</head>\n<body class="post">',
+    );
+  });
+
   Deno.test("head: injects before head close or creates a head", () => {
     assertEquals(
       injectHeadTags("<html><head><title>X</title></head><body></body></html>", [

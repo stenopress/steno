@@ -106,18 +106,21 @@ function tagIdentity(tag: HeadTag): string | undefined {
 /** Merges page tags over matching site tags while preserving stable order. */
 export function mergeHeadTags(siteTags: HeadTag[] = [], pageTags: HeadTag[] = []): HeadTag[] {
   const merged = [...siteTags];
-  const positions = new Map<string, number>();
+  const positions = new Map<string, number[]>();
 
-  merged.forEach((tag, idx) => {
-    const id = tagIdentity(tag);
-    if (id) positions.set(id, idx);
-  });
+  // Consume only inherited slots, in site order. Page tags never replace each other.
+  for (let idx = siteTags.length - 1; idx >= 0; idx--) {
+    const id = tagIdentity(siteTags[idx]);
+    if (!id) continue;
+    const slots = positions.get(id) ?? [];
+    slots.push(idx);
+    positions.set(id, slots);
+  }
 
   for (const tag of pageTags) {
     const id = tagIdentity(tag);
-    const pos = id ? positions.get(id) : undefined;
+    const pos = id ? positions.get(id)?.pop() : undefined;
     if (pos === undefined) {
-      if (id) positions.set(id, merged.length);
       merged.push(tag);
     } else {
       merged[pos] = tag;
@@ -186,10 +189,10 @@ export function injectHeadTags(html: string, tags: HeadTag[]): string {
   const rendered = renderHeadTags(tags);
 
   if (/<\/head\s*>/i.test(html)) {
-    return html.replace(/<\/head\s*>/i, `${rendered}\n$&`);
+    return html.replace(/<\/head\s*>/i, (close) => `${rendered}\n${close}`);
   }
   if (/<body(?:\s|>)/i.test(html)) {
-    return html.replace(/<body(?:\s|>)/i, `<head>\n${rendered}\n</head>\n$&`);
+    return html.replace(/<body(?:\s|>)/i, (open) => `<head>\n${rendered}\n</head>\n${open}`);
   }
   return `<head>\n${rendered}\n</head>\n${html}`;
 }

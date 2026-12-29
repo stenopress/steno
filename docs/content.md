@@ -22,9 +22,12 @@ layout: article
 # Building a site
 ```
 
-Every field here is optional. Steno passes frontmatter straight to your theme's layout, so a theme
-can use `title`, `date`, `tags`, or any other field you add. A page's title falls back to the first
-Markdown heading, then to the site title, if you don't set `title` yourself.
+Every field here is optional. Your theme's layout can use `title`, `date`, `tags` and other
+frontmatter fields. The layout's `content` always holds the rendered page body. Use a different
+field such as `summary` for a short description.
+
+Without a `title`, Steno uses the text of the first level-one Markdown heading. If the page has no
+such heading, it derives a title from the filename or, for an index page, the folder name.
 
 Set `draft: true` to keep working on a page without publishing it: it is skipped in production
 builds (`steno build`) but still shows up while you are developing (`steno dev`), so you can preview

@@ -96,8 +96,9 @@ require `tag: link`, `rel`, and `href`. Script entries use `tag: script` with `s
 `content`, and support `type`, `async`, `defer`, `noModule`, `integrity`, `crossOrigin`, and
 `referrerPolicy`.
 
-Pages can add or replace entries through `steno.head` frontmatter. A page entry replaces a site
-entry when they share the same identity, and is otherwise appended in declaration order. Identity
+Pages can add or replace entries through `steno.head` frontmatter. Each page entry replaces the
+next matching site entry in order, or is appended when no match remains. For example, two
+`og:image` entries on one page keep both images even if the site has one default image. Identity
 is, in priority order: an explicit `key` if either entry sets one; for a meta tag, its `name`,
 `property`, or `httpEquiv` value lowercased (a `charset` meta is always its own single identity);
 for a link tag, `rel: canonical` is always one shared identity regardless of `href`, while any other

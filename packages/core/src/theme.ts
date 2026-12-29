@@ -526,7 +526,7 @@ export class Theme {
     }
     return await this.executeRender(
       template,
-      { assets: {}, content, ...variables },
+      { assets: {}, ...variables, content },
       this.layoutPaths[layoutName],
       onDependency,
     );

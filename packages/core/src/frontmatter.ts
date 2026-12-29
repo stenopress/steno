@@ -7,21 +7,22 @@ export function parseFrontmatter(
   content: string,
   filePath?: string,
 ): { frontmatter: Record<string, unknown>; body: string } {
-  const delimiter = content.startsWith("---\n") ? "---" : content.startsWith("+++\n") ? "+++" : "";
-
-  if (!delimiter) {
+  const opening = /^(---|\+\+\+)\r?\n/.exec(content);
+  if (!opening) {
     return { frontmatter: {}, body: content };
   }
 
-  const frontmatterStart = delimiter.length + 1;
-  const closingMarker = `\n${delimiter}`;
-  const closingIndex = content.indexOf(closingMarker, frontmatterStart);
-  if (closingIndex === -1) {
+  // The first newline can also introduce the closing fence of an empty block.
+  const delimiter = opening[1];
+  const closingMarker =
+    delimiter === "---" ? /\n---[ \t]*(?=\r?\n|$)/ : /\n\+\+\+[ \t]*(?=\r?\n|$)/;
+  const closing = closingMarker.exec(content);
+  if (!closing) {
     return { frontmatter: {}, body: content };
   }
 
-  const frontmatterContent = content.slice(frontmatterStart, closingIndex);
-  const body = content.slice(closingIndex + closingMarker.length);
+  const frontmatterContent = content.slice(opening[0].length, closing.index);
+  const body = content.slice(closing.index + closing[0].length);
 
   let frontmatter;
   try {
