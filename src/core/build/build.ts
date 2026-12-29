@@ -19,6 +19,7 @@ import {
   resolvePublicDir,
 } from "../path_utils.ts";
 import { buildRedirects } from "../redirects.ts";
+import { resolveThemeWatchDir } from "../steno_theme.ts";
 import {
   loadPersistentBuildCache,
   resolveCachePath,
@@ -126,7 +127,15 @@ export async function buildSite({
   verbose = false,
 }: BuildContext): Promise<void> {
   const contentDir = config.contentDir || "content";
-  const transaction = beginOutputTransaction(config.output || "dist");
+  const publicDirPath = resolvePublicDir(contentDir, config.publicDir);
+  const transaction = beginOutputTransaction(config.output || "dist", {
+    inputs: {
+      content: contentDir,
+      configuration: configPath,
+      "local theme": resolveThemeWatchDir(config),
+      "public directory": publicDirPath,
+    },
+  });
   const outputDir = transaction.outputDir;
   const stagingDir = transaction.stagingDir;
   const stagedConfig: SiteConfig = { ...config, output: stagingDir };
@@ -155,7 +164,6 @@ export async function buildSite({
     const siteHead = config.head ? validateHeadTags(config.head) : [];
     const shortUrls = resolveShortUrls(config);
     const cachePath = resolveCachePath(contentDir);
-    const publicDirPath = resolvePublicDir(contentDir, config.publicDir);
     const publicFiles = publicDirPath ? await collectFilesRecursively(publicDirPath) : [];
     // A `custom.css` dropped at the public dir's root is a zero-config escape for extra css
     if (

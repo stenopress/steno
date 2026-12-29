@@ -1,4 +1,4 @@
-import { basename, dirname, join, resolve } from "@std/path";
+import { basename, dirname, isAbsolute, join, relative, resolve, SEPARATOR } from "@std/path";
 import { errorMessage } from "../../utils/text.ts";
 import { ensureParentDirSync } from "../../utils/fs.ts";
 
@@ -38,22 +38,82 @@ function removeTree(path: string, fs: OutputTransactionFileSystem): void {
   if (pathExists(path, fs)) fs.removeSync(path, { recursive: true });
 }
 
+// A new output or a missing source can still have a symlinked ancestor.
+function resolveSafetyPath(path: string): string {
+  try {
+    return Deno.realPathSync(path);
+  } catch (error) {
+    const parent = dirname(path);
+    if (!(error instanceof Deno.errors.NotFound) || parent === path) throw error;
+    return join(resolveSafetyPath(parent), basename(path));
+  }
+}
+
+function isInside(path: string, directory: string): boolean {
+  const rel = relative(directory, path);
+  return rel !== ".." && !rel.startsWith(`..${SEPARATOR}`) && !isAbsolute(rel);
+}
+
+function validateOutputPaths(
+  outputDir: string,
+  backupDir: string,
+  inputs: Record<string, string | null | undefined>,
+): void {
+  const parent = dirname(outputDir);
+  const realParent = resolveSafetyPath(parent);
+  const transactionPaths = [outputDir, backupDir].flatMap((path) => [
+    path,
+    join(realParent, basename(path)),
+    resolveSafetyPath(path),
+  ]);
+
+  for (const [label, input] of Object.entries({
+    "project working directory": Deno.cwd(),
+    ...inputs,
+  })) {
+    if (!input) continue;
+
+    // Renaming an input's symlink or one of its parent directories can also
+    // break access to that input when the link target is outside the output.
+    let path = input;
+    while (true) {
+      const absolutePath = resolve(path);
+      const realPath = resolveSafetyPath(path);
+      if (transactionPaths.some((dir) => isInside(absolutePath, dir) || isInside(realPath, dir))) {
+        throw new Error(
+          `Unsafe Steno output "${outputDir}": the output or its transaction backup overlaps the ${label} "${resolve(input)}". Choose a separate directory for generated files.`,
+        );
+      }
+      const inputParent = dirname(path);
+      if (
+        inputParent === path ||
+        (isInside(outputDir, absolutePath) && isInside(realParent, realPath))
+      )
+        break;
+      path = inputParent;
+    }
+  }
+}
+
 export function beginOutputTransaction(
   outputDir: string,
-  fs: OutputTransactionFileSystem = defaultFileSystem,
+  {
+    inputs = {},
+    fs = defaultFileSystem,
+  }: {
+    inputs?: Record<string, string | null | undefined>;
+    fs?: OutputTransactionFileSystem;
+  } = {},
 ): OutputTransaction {
   const absoluteOutput = resolve(outputDir);
   const parent = dirname(absoluteOutput);
   if (absoluteOutput === parent) {
     throw new Error("The filesystem root cannot be used as a Steno output.");
   }
-  if (absoluteOutput === resolve(Deno.cwd())) {
-    throw new Error("The project working directory cannot be used as a Steno output.");
-  }
-
-  ensureParentDirSync(absoluteOutput);
   const name = basename(absoluteOutput);
   const backupDir = join(parent, `.${name}.steno-backup`);
+  validateOutputPaths(absoluteOutput, backupDir, inputs);
+  ensureParentDirSync(absoluteOutput);
 
   // Recover a prior promotion interrupted after output was moved to backup.
   if (!pathExists(absoluteOutput, fs) && pathExists(backupDir, fs)) {

@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from "@std/assert";
-import { join } from "@std/path";
+import { dirname, join, resolve, toFileUrl } from "@std/path";
 import { Steno } from "../../../mod.ts";
 import { formatTauError, TauError } from "../../utils/tau_error.ts";
 import type { SiteConfig, StenoPlugin } from "../../types.ts";
@@ -1150,6 +1150,133 @@ export default theme;`,
         false,
       );
       f.cleanup();
+    },
+  });
+
+  for (const [scenario, outputPath, protectedInput] of [
+    ["content", "sources/content", "content"],
+    ["content ancestor", "sources", "content"],
+    ["working directory", "workspace/project", "project working directory"],
+    ["working directory ancestor", "workspace", "project working directory"],
+    ["configuration ancestor", "config", "configuration"],
+    ["local theme", "theme", "local theme"],
+    ["public directory", "sources/content/public", "public directory"],
+    ["backup containing content", "backup/dist", "content"],
+    ["symlinked output parent", "source-alias/content", "content"],
+    ["symlinked output", "content-alias", "content"],
+    ["symlinked content through output", "sources", "content"],
+  ] as const) {
+    Deno.test({
+      name: `build output safety: rejects ${scenario} before changing files`,
+      ignore: Deno.build.os === "windows" && scenario.startsWith("symlinked"),
+      permissions: { read: true, write: true },
+      fn: async () => {
+        const f = createFixture();
+        const originalCwd = Deno.cwd();
+        try {
+          const projectDir =
+            scenario === "content"
+              ? join(f.tempDir, "sources")
+              : join(f.tempDir, "workspace", "project");
+          const contentRoot =
+            scenario === "backup containing content"
+              ? "backup/.dist.steno-backup"
+              : scenario === "symlinked content through output"
+                ? "external"
+                : "sources";
+          const contentDir = join(f.tempDir, contentRoot, "content");
+          let configuredContentDir = contentDir;
+          const configPath = join(f.tempDir, "config", "site.yml");
+          const themeDir = f.writeTheme();
+          const pagePath = join(contentDir, "index.md");
+          const publicPath = join(contentDir, "public", "asset.txt");
+          const themePath = join(themeDir, "layouts", "layout.tau");
+          const outputDir = join(f.tempDir, outputPath);
+          Deno.mkdirSync(projectDir, { recursive: true });
+          Deno.mkdirSync(dirname(publicPath), { recursive: true });
+          Deno.mkdirSync(dirname(configPath));
+          Deno.writeTextFileSync(pagePath, "# Original page");
+          Deno.writeTextFileSync(publicPath, "original asset");
+          if (scenario === "symlinked output parent") {
+            Deno.symlinkSync(dirname(contentDir), dirname(outputDir));
+          } else if (scenario === "symlinked output") {
+            Deno.symlinkSync(contentDir, outputDir);
+          } else if (scenario === "symlinked content through output") {
+            Deno.mkdirSync(outputDir);
+            const alias = join(f.tempDir, "source-alias");
+            Deno.symlinkSync(outputDir, alias);
+            Deno.symlinkSync(contentDir, join(outputDir, "link"));
+            configuredContentDir = join(alias, "link");
+          }
+          const output = scenario === "content" ? "content" : outputDir;
+          const config = `title: Test\ncontentDir: ${JSON.stringify(configuredContentDir)}\noutput: ${JSON.stringify(output)}\ntheme: ${JSON.stringify(toFileUrl(themeDir).href)}\n`;
+          Deno.writeTextFileSync(configPath, config);
+          Deno.chdir(projectDir);
+
+          const parentEntries = () =>
+            [...Deno.readDirSync(dirname(outputDir))].map(({ name }) => name).sort();
+          const originalEntries = parentEntries();
+          let beforeBuildCalls = 0;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const error = await assertRejects(
+              () =>
+                new Steno(configPath, false, {
+                  beforeBuild: () => {
+                    beforeBuildCalls++;
+                  },
+                }).build(),
+              Error,
+              "Unsafe Steno output",
+            );
+            assertStringIncludes(error.message, protectedInput);
+            assertEquals(beforeBuildCalls, 0);
+            assertEquals(
+              Deno.readTextFileSync(join(configuredContentDir, "index.md")),
+              "# Original page",
+            );
+            assertEquals(Deno.readTextFileSync(publicPath), "original asset");
+            assertEquals(Deno.readTextFileSync(configPath), config);
+            assertEquals(
+              Deno.readTextFileSync(themePath),
+              "<html><body>{@html content}</body></html>",
+            );
+            assertEquals(parentEntries(), originalEntries);
+          }
+        } finally {
+          Deno.chdir(originalCwd);
+          f.cleanup();
+        }
+      },
+    });
+  }
+
+  Deno.test({
+    name: "build output safety: builds twice into default and nested generated directories",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const f = createFixture();
+      const originalCwd = Deno.cwd();
+      try {
+        const themeDir = f.writeTheme();
+        Deno.chdir(f.tempDir);
+        for (const output of [undefined, "content/generated/site"]) {
+          const outputDir = resolve(output ?? "dist");
+          Deno.writeTextFileSync(
+            f.configPath,
+            `title: Test\ntheme: ${JSON.stringify(toFileUrl(themeDir).href)}\n${output ? `output: ${output}\n` : ""}`,
+          );
+          for (const heading of ["First version", "Second version"]) {
+            const source = `# ${heading}\n`;
+            f.writePage("index.md", source);
+            await new Steno(f.configPath, false).build();
+            assertStringIncludes(Deno.readTextFileSync(join(outputDir, "index.html")), heading);
+            assertEquals(Deno.readTextFileSync(join(f.contentDir, "index.md")), source);
+          }
+        }
+      } finally {
+        Deno.chdir(originalCwd);
+        f.cleanup();
+      }
     },
   });
 
