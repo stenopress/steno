@@ -12,7 +12,8 @@ Deno.test({
 
     const html = Deno.readTextFileSync(join(tempDir, "old.html"));
     assertStringIncludes(html, `content="0; url=/new"`);
-    assertStringIncludes(html, `href="/new"`);
+    assertStringIncludes(html, `<link rel="canonical" href="/new"`);
+    assertStringIncludes(html, `<a href="/new">`);
     assertStringIncludes(html, "Redirecting...");
 
     Deno.removeSync(tempDir, { recursive: true });
@@ -51,7 +52,6 @@ Deno.test({
   permissions: { read: true, write: true },
   fn: () => {
     const tempDir = Deno.makeTempDirSync();
-    // should not throw
     buildRedirects(tempDir, { "no-slash": "/new" }, false);
     assertEquals(fileExists(join(tempDir, "no-slash.html")), false);
 
@@ -85,53 +85,26 @@ Deno.test({
   },
 });
 
-Deno.test({
-  name: "redirects: canonical link points to new url",
-  permissions: { read: true, write: true },
-  fn: () => {
-    const tempDir = Deno.makeTempDirSync();
-    buildRedirects(tempDir, { "/old": "/new" }, false);
-
-    const html = Deno.readTextFileSync(join(tempDir, "old.html"));
-    assertStringIncludes(html, `<link rel="canonical" href="/new"`);
-
-    Deno.removeSync(tempDir, { recursive: true });
-  },
-});
-
-Deno.test({
-  name: "redirects: skips a from-path that escapes the output directory",
-  permissions: { read: true, write: true },
-  fn: () => {
-    const tempDir = Deno.makeTempDirSync();
-    const outputDir = join(tempDir, "dist");
-    Deno.mkdirSync(outputDir, { recursive: true });
-
-    buildRedirects(outputDir, { "/../../escape": "/new" }, false);
-
-    // Nothing should exist outside outputDir.
-    assertEquals(fileExists(join(tempDir, "escape.html")), false);
-    assertEquals(fileExists(join(tempDir, "..", "escape.html")), false);
-
-    Deno.removeSync(tempDir, { recursive: true });
-  },
-});
-
-Deno.test({
-  name: "redirects: skips a from-path that escapes with shortUrls",
-  permissions: { read: true, write: true },
-  fn: () => {
-    const tempDir = Deno.makeTempDirSync();
-    const outputDir = join(tempDir, "dist");
-    Deno.mkdirSync(outputDir, { recursive: true });
-
-    buildRedirects(outputDir, { "/../../escape": "/new" }, true);
-
-    assertEquals(fileExists(join(tempDir, "escape", "index.html")), false);
-
-    Deno.removeSync(tempDir, { recursive: true });
-  },
-});
+for (const [shortUrls, escapedFile] of [
+  [false, "escape.html"],
+  [true, "escape/index.html"],
+] as const) {
+  Deno.test({
+    name: `redirects: skips a from-path that escapes with shortUrls=${shortUrls}`,
+    permissions: { read: true, write: true },
+    fn: () => {
+      const tempDir = Deno.makeTempDirSync();
+      try {
+        const outputDir = join(tempDir, "site", "dist");
+        Deno.mkdirSync(outputDir, { recursive: true });
+        buildRedirects(outputDir, { "/../../escape": "/new" }, shortUrls);
+        assertEquals(fileExists(join(tempDir, escapedFile)), false);
+      } finally {
+        Deno.removeSync(tempDir, { recursive: true });
+      }
+    },
+  });
+}
 
 Deno.test({
   name: "redirects: escapes html-unsafe characters in the target url",
