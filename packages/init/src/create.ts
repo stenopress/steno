@@ -35,10 +35,6 @@ const flags = parseArgs(Deno.args, {
     "output-dir",
     "dev-port",
   ],
-  default: {
-    force: false,
-    advanced: false,
-  },
   alias: {
     help: "h",
     f: "force",

@@ -179,6 +179,7 @@ const OFFICIAL_PLUGINS: Record<
 };
 
 export const OFFICIAL_PLUGIN_CHOICES = Object.keys(OFFICIAL_PLUGINS) as PluginChoice[];
+const officialItems = OFFICIAL_PLUGIN_CHOICES.map((key) => ({ key, ...OFFICIAL_PLUGINS[key] }));
 
 const COMMUNITY_PLUGIN_SPECIFIER =
   /^(?:jsr:@[\w-]+\/[\w-]+|npm:(?:@[\w.-]+\/)?[\w.-]+)@\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?(?:\/[\w./-]+)?$/;
@@ -302,12 +303,6 @@ const ADD_COMMUNITY_LABEL = "Add a community plugin";
 /** Interactive arrow-key/space checkbox list of official plugins, plus a
  * row that opens a text prompt for a custom community package specifier. */
 function selectPluginsInteractive(): PluginSelection {
-  const officialItems = (Object.keys(OFFICIAL_PLUGINS) as PluginChoice[]).map((key) => ({
-    key,
-    label: OFFICIAL_PLUGINS[key].label,
-    description: OFFICIAL_PLUGINS[key].description,
-  }));
-
   const selectedOfficial = new Set<number>();
   const communityPackages: string[] = [];
   const selectedCommunity = new Set<number>();
@@ -447,26 +442,15 @@ function selectPlugins(): PluginSelection {
   heading("Choose Plugins");
   console.log();
 
-  const items = (Object.keys(OFFICIAL_PLUGINS) as PluginChoice[]).map((key) => ({
-    key,
-    label: OFFICIAL_PLUGINS[key].label,
-    description: OFFICIAL_PLUGINS[key].description,
-  }));
-
   if (!isInteractiveTerminal()) {
     console.log(`  ${paint(c.gray, "Official plugins available in this starter:")}`);
-    for (const item of items) {
-      console.log(
-        `  ${paint(c.purple, "•")} ${item.label}  ${paint(
-          c.gray,
-          `(${OFFICIAL_PLUGINS[item.key].package})`,
-        )}`,
-      );
+    for (const item of officialItems) {
+      console.log(`  ${paint(c.purple, "•")} ${item.label}  ${paint(c.gray, `(${item.package})`)}`);
     }
     console.log();
 
     const plugins: PluginChoice[] = [];
-    for (const item of items) {
+    for (const item of officialItems) {
       if (promptYesNo(`Add ${item.label}?`, false)) {
         plugins.push(item.key);
       }
@@ -527,9 +511,7 @@ export function parsePluginChoices(value?: string): PluginChoice[] {
       continue;
     }
     throw new OnboardingError(
-      `Unknown plugin "${rawChoice.trim()}". Available plugins: ${Object.keys(
-        OFFICIAL_PLUGINS,
-      ).join(", ")}.`,
+      `Unknown plugin "${rawChoice.trim()}". Available plugins: ${OFFICIAL_PLUGIN_CHOICES.join(", ")}.`,
     );
   }
 

@@ -195,22 +195,12 @@ Deno.test({
           assertEquals(lock.specifiers[isolatedSearch], "1.0.1");
           assertStringIncludes(html, 'width="1" height="1" loading="lazy"');
         }
-        // hashAssets defaults to true, so the shipped filename is
-        // `style.<hash>.css`, not the literal source name - match by prefix.
-        const assetsDir = join(projectDir, outputDir, "assets");
-        let hasStylesheet = false;
-        try {
-          for await (const entry of Deno.readDir(assetsDir)) {
-            if (entry.isFile && entry.name.startsWith("style") && entry.name.endsWith(".css")) {
-              hasStylesheet = true;
-              break;
-            }
-          }
-        } catch {
-          hasStylesheet = false;
-        }
+        // Asset hashing adds a suffix before the stylesheet's extension.
+        const assets = Array.from(Deno.readDirSync(join(projectDir, outputDir, "assets")));
         assertEquals(
-          hasStylesheet,
+          assets.some(
+            ({ isFile, name }) => isFile && name.startsWith("style") && name.endsWith(".css"),
+          ),
           true,
           `${theme} did not copy its stylesheet:\n${stdout}${stderr}`,
         );

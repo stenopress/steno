@@ -1,17 +1,24 @@
-import { assertEquals, assertMatch, assertRejects, assertThrows } from "@std/assert";
+import {
+  assertEquals,
+  assertMatch,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { scaffoldTheme } from "./src/scaffold_theme.ts";
 import {
   OnboardingError,
   parsePluginChoices,
   parseThemeChoice,
+  type ProjectOptions,
   runOnboarding,
 } from "./src/onboarding.ts";
 
 // helpers
 
-async function scaffold(opts: Parameters<typeof runOnboarding>[1] = {}): Promise<string> {
-  const dir = await Deno.makeTempDir({ prefix: "steno_init_test_" });
+async function scaffold(opts: ProjectOptions = {}, dir?: string): Promise<string> {
+  dir ??= await Deno.makeTempDir({ prefix: "steno_init_test_" });
   await runOnboarding(dir, {
     title: "Test Site",
     description: "A test",
@@ -70,35 +77,22 @@ Deno.test("onboarding: config.yml contains correct title/author", async () => {
   await Deno.remove(dir, { recursive: true });
 });
 
-Deno.test("onboarding: config.yml uses JSR theme package for minimal", async () => {
-  const dir = await scaffold({ theme: "minimal" });
-
-  const config = readFile(dir, "content", ".steno", "config.yml");
-  assertMatch(config, /theme: "jsr:@steno\/theme-minimal@\^0\.15\.0"/);
-
-  await Deno.remove(dir, { recursive: true });
-});
-
-Deno.test("onboarding: config.yml uses JSR theme package for docs-minimal", async () => {
-  const dir = await scaffold({ theme: "docs-minimal" });
-
-  const config = readFile(dir, "content", ".steno", "config.yml");
-  assertMatch(config, /theme: "jsr:@steno\/theme-docs-minimal@\^0\.15\.0"/);
-
-  await Deno.remove(dir, { recursive: true });
-});
+for (const theme of ["minimal", "docs-minimal", "marketing-minimal"] as const) {
+  Deno.test(`onboarding: config.yml uses JSR theme package for ${theme}`, async () => {
+    const dir = await scaffold({ theme });
+    try {
+      const config = readFile(dir, "content", ".steno", "config.yml");
+      assertStringIncludes(config, `theme: "jsr:@steno/theme-${theme}@^0.15.0"`);
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  });
+}
 
 Deno.test("onboarding: config.yml uses a local theme path when set", async () => {
   const dir = await Deno.makeTempDir({ prefix: "steno_init_local_" });
   scaffoldTheme("my-theme", { targetDir: join(dir, "my-theme") });
-  await runOnboarding(dir, {
-    title: "Local site",
-    description: "Test",
-    author: "Tester",
-    plugins: [],
-    theme: undefined,
-    localTheme: "my-theme",
-  });
+  await scaffold({ theme: undefined, localTheme: "my-theme" }, dir);
 
   const config = readFile(dir, "content", ".steno", "config.yml");
   assertMatch(config, /theme: "\.\/my-theme"/);
@@ -110,14 +104,7 @@ Deno.test("onboarding: missing local theme fails before writing project files", 
   const dir = await Deno.makeTempDir({ prefix: "steno_init_missing_theme_" });
   try {
     await assertRejects(
-      () =>
-        runOnboarding(dir, {
-          title: "Test",
-          description: "Test",
-          author: "Test",
-          plugins: [],
-          localTheme: "./missing",
-        }),
+      () => scaffold({ theme: undefined, localTheme: "./missing" }, dir),
       OnboardingError,
       "Create it first",
     );
@@ -135,13 +122,7 @@ Deno.test("onboarding: preserves deno.jsonc and gives runnable commands", async 
   try {
     Deno.writeTextFileSync(join(dir, "deno.jsonc"), original);
     console.log = (...args: unknown[]) => messages.push(args.join(" "));
-    await runOnboarding(dir, {
-      title: "Test",
-      description: "Test",
-      author: "Test",
-      plugins: [],
-      theme: "minimal",
-    });
+    await scaffold({}, dir);
     assertEquals(readFile(dir, "deno.jsonc"), original);
     assertEquals(fileExists(dir, "deno.json"), false);
     assertMatch(messages.join("\n"), /"jsr:@steno\/steno@\^0\.15\.0" build --config/);
@@ -185,13 +166,7 @@ Deno.test("onboarding: pins a custom @steno/steno version in deno.json", async (
 });
 
 Deno.test("onboarding: writes top-level project, theme, and short URL configuration", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "steno_init_test_" });
-  await runOnboarding(dir, {
-    title: "Test Site",
-    description: "A test",
-    author: "Tester",
-    plugins: [],
-    theme: "minimal",
+  const dir = await scaffold({
     contentDir: "src",
     outputDir: "public",
     shortUrls: false,
@@ -237,15 +212,6 @@ Deno.test(
     await Deno.remove(dir, { recursive: true });
   },
 );
-
-Deno.test("onboarding: config.yml uses JSR theme package for marketing-minimal", async () => {
-  const dir = await scaffold({ theme: "marketing-minimal" });
-
-  const config = readFile(dir, "content", ".steno", "config.yml");
-  assertMatch(config, /theme: "jsr:@steno\/theme-marketing-minimal@\^0\.15\.0"/);
-
-  await Deno.remove(dir, { recursive: true });
-});
 
 Deno.test("onboarding: index.md contains site title", async () => {
   const dir = await scaffold({ title: "Hello World" });
@@ -383,18 +349,7 @@ Deno.test(
 Deno.test("onboarding: throws OnboardingError when files exist (no force)", async () => {
   const dir = await scaffold();
 
-  await assertRejects(
-    () =>
-      runOnboarding(dir, {
-        title: "Again",
-        description: "Again",
-        author: "Again",
-        plugins: [],
-        theme: "minimal",
-      }),
-    OnboardingError,
-    "already exist",
-  );
+  await assertRejects(() => scaffold({ title: "Again" }, dir), OnboardingError, "already exist");
 
   await Deno.remove(dir, { recursive: true });
 });
@@ -402,14 +357,7 @@ Deno.test("onboarding: throws OnboardingError when files exist (no force)", asyn
 Deno.test("onboarding: --force allows overwrite of existing files", async () => {
   const dir = await scaffold();
 
-  await runOnboarding(dir, {
-    title: "Overwritten",
-    description: "Overwrite test",
-    author: "Bob",
-    plugins: [],
-    theme: "minimal",
-    force: true,
-  });
+  await scaffold({ title: "Overwritten", force: true }, dir);
 
   const config = readFile(dir, "content", ".steno", "config.yml");
   assertMatch(config, /title: "Overwritten"/);
@@ -422,13 +370,7 @@ Deno.test("onboarding: does not overwrite existing deno.json", async () => {
 
   Deno.writeTextFileSync(join(dir, "deno.json"), '{"custom":true}\n');
 
-  await runOnboarding(dir, {
-    title: "T",
-    description: "D",
-    author: "A",
-    plugins: [],
-    theme: "minimal",
-  });
+  await scaffold({}, dir);
 
   assertEquals(readFile(dir, "deno.json"), '{"custom":true}\n');
 
