@@ -8,6 +8,7 @@
 
 import { parseArgs } from "@std/cli/parse-args";
 import {
+  OFFICIAL_PLUGIN_CHOICES,
   OnboardingError,
   parsePluginChoices,
   parseThemeChoice,
@@ -22,6 +23,9 @@ const flags = parseArgs(Deno.args, {
     "author",
     "plugins",
     "community-plugins",
+    "community-plugin-write",
+    "site-url",
+    "docs-source",
     "theme",
     "community-theme",
     "local-theme",
@@ -54,9 +58,13 @@ Options:
   --description <text>       Site description (skips prompt)
   --author <text>            Author name (skips prompt)
   --plugins <list>           Comma-separated official plugins:
-                              tailwind, shiki, seo, docs, search, og, image, directives, taxonomy, backlinks, nav, accent-color, scp, analytics, markdown-extensions
-  --community-plugins <list> Comma-separated community package specifiers,
-                              e.g. jsr:@user/plugin-name (installed as mode: isolated)
+                              ${OFFICIAL_PLUGIN_CHOICES.join(", ")}
+  --community-plugins <list> Comma-separated JSR/npm plugins with exact versions,
+                              e.g. jsr:@user/plugin-name@1.2.3 (isolated)
+  --community-plugin-write <list>
+                             Allow these selected community plugins to write within the project
+  --site-url <url>            Public site URL for SEO (default: https://example.com)
+  --docs-source <path>        Markdown source for Docs sync (default: docs-source)
   --theme <name>             One of the official themes: minimal, docs-minimal, marketing-minimal
   --community-theme <pkg>    A community theme package specifier, e.g. jsr:@user/theme-name
   --force, -f                Overwrite existing files
@@ -99,6 +107,9 @@ try {
     // omitting it still triggers the interactive picker.
     plugins: flags.plugins !== undefined ? parsePluginChoices(flags.plugins) : undefined,
     communityPlugins,
+    communityPluginWrite: flags["community-plugin-write"]?.split(",").map((pkg) => pkg.trim()),
+    siteUrl: flags["site-url"],
+    docsSource: flags["docs-source"],
     theme: parseThemeChoice(flags.theme),
     communityTheme: flags["community-theme"],
     localTheme: flags["local-theme"],

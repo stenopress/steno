@@ -1,7 +1,26 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join, toFileUrl } from "@std/path";
 
-const themes = ["minimal", "docs-minimal", "marketing-minimal", "local"] as const;
+const isolatedSearch = "jsr:@steno/plugin-search@1.0.1";
+const projects = [
+  {
+    theme: "minimal",
+    flags: ["--plugins", "tailwind,shiki,seo,og", "--site-url", "https://smoke.example"],
+  },
+  { theme: "docs-minimal", flags: ["--plugins", "docs"] },
+  { theme: "marketing-minimal", flags: ["--plugins", "search"] },
+  {
+    theme: "local",
+    flags: [
+      "--plugins",
+      "image",
+      "--community-plugins",
+      isolatedSearch,
+      "--community-plugin-write",
+      isolatedSearch,
+    ],
+  },
+];
 const useSourceCandidate = Deno.env.get("STENO_INIT_SMOKE_SOURCE") === "1";
 
 async function copyTheme(source: URL, destination: string): Promise<void> {
@@ -18,10 +37,10 @@ async function copyTheme(source: URL, destination: string): Promise<void> {
 }
 
 Deno.test({
-  name: "generated projects: CLI scaffolds and actual build tasks work for official and local themes",
+  name: "generated projects: CLI build tasks work with official themes, local themes, and plugins",
   permissions: { env: true, read: true, run: true, write: true },
   fn: async () => {
-    for (const theme of themes) {
+    for (const { theme, flags } of projects) {
       const projectDir = await Deno.realPath(
         await Deno.makeTempDir({
           prefix: `steno_init_${theme}_`,
@@ -30,6 +49,7 @@ Deno.test({
 
       try {
         const custom = theme === "docs-minimal";
+        const contentDir = custom ? "it's pages" : "content";
         if (theme === "local") {
           const starter = await new Deno.Command(Deno.execPath(), {
             args: [
@@ -55,27 +75,51 @@ Deno.test({
             "Generated-project build verification",
             "--author",
             "Steno",
-            "--plugins",
-            "",
+            ...flags,
             ...(theme === "local" ? ["--local-theme", "my-theme"] : ["--theme", theme]),
             ...(custom
-              ? ["--content-dir", "pages here", "--output-dir", "public", "--no-short-urls"]
+              ? ["--content-dir", contentDir, "--output-dir", "public", "--no-short-urls"]
               : []),
           ],
           cwd: projectDir,
+          stdin: "null",
           stdout: "piped",
           stderr: "piped",
         }).output();
         const decoder = new TextDecoder();
         assertEquals(scaffold.success, true, decoder.decode(scaffold.stderr));
 
-        const configPath = join(
-          projectDir,
-          custom ? "pages here" : "content",
-          ".steno",
-          "config.yml",
-        );
-        if (custom) assertStringIncludes(await Deno.readTextFile(configPath), "shortUrls: false");
+        const configPath = join(projectDir, contentDir, ".steno", "config.yml");
+        if (custom) {
+          assertStringIncludes(await Deno.readTextFile(configPath), "shortUrls: false");
+          await Deno.writeTextFile(
+            join(projectDir, "docs-source", "start.md"),
+            "# Docs smoke test",
+          );
+        }
+        if (theme === "minimal") {
+          await Deno.writeTextFile(
+            join(projectDir, contentDir, "index.md"),
+            "\n```ts\nconst example = 42;\n```\n",
+            { append: true },
+          );
+        }
+        if (theme === "local") {
+          const image = Uint8Array.from(
+            atob(
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            ),
+            (character) => character.charCodeAt(0),
+          );
+          const publicDir = join(projectDir, contentDir, "public");
+          await Deno.mkdir(publicDir);
+          await Deno.writeFile(join(publicDir, "pixel.png"), image);
+          await Deno.writeTextFile(
+            join(projectDir, contentDir, "index.md"),
+            '\n<img src="/pixel.png" alt="Smoke test pixel">\n',
+            { append: true },
+          );
+        }
         const denoPath = join(projectDir, "deno.json");
         const generated = JSON.parse(await Deno.readTextFile(denoPath));
         assertEquals(generated.imports["@steno/steno"], "jsr:@steno/steno@^0.15.0");
@@ -123,6 +167,34 @@ Deno.test({
         const outputDir = custom ? "public" : "dist";
         const html = await Deno.readTextFile(join(projectDir, outputDir, "index.html"));
         assertStringIncludes(html, `Welcome to ${theme} smoke test`);
+        if (theme === "minimal") {
+          assertStringIncludes(html, '<pre class="shiki');
+          assertStringIncludes(html, 'property="og:image"');
+          assertStringIncludes(
+            await Deno.readTextFile(join(projectDir, outputDir, "sitemap.xml")),
+            "https://smoke.example",
+          );
+          await Deno.stat(join(projectDir, outputDir, "assets", "tailwind.css"));
+        }
+        if (custom) {
+          assertStringIncludes(
+            await Deno.readTextFile(join(projectDir, outputDir, "docs", "start.html")),
+            "Docs smoke test",
+          );
+        }
+        if (theme === "local" || theme === "marketing-minimal") {
+          assertStringIncludes(
+            await Deno.readTextFile(join(projectDir, outputDir, "search-index.json")),
+            theme === "local"
+              ? "Welcome to local smoke test"
+              : "Home - marketing-minimal smoke test",
+          );
+        }
+        if (theme === "local") {
+          const lock = JSON.parse(await Deno.readTextFile(join(projectDir, "deno.plugins.lock")));
+          assertEquals(lock.specifiers[isolatedSearch], "1.0.1");
+          assertStringIncludes(html, 'width="1" height="1" loading="lazy"');
+        }
         // hashAssets defaults to true, so the shipped filename is
         // `style.<hash>.css`, not the literal source name - match by prefix.
         const assetsDir = join(projectDir, outputDir, "assets");

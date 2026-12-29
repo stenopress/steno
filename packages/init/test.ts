@@ -144,7 +144,7 @@ Deno.test("onboarding: preserves deno.jsonc and gives runnable commands", async 
     });
     assertEquals(readFile(dir, "deno.jsonc"), original);
     assertEquals(fileExists(dir, "deno.json"), false);
-    assertMatch(messages.join("\n"), /jsr:@steno\/steno@\^0\.15\.0 build --config/);
+    assertMatch(messages.join("\n"), /"jsr:@steno\/steno@\^0\.15\.0" build --config/);
     assertEquals(messages.join("\n").includes("deno task build"), false);
   } finally {
     console.log = log;
@@ -153,11 +153,11 @@ Deno.test("onboarding: preserves deno.jsonc and gives runnable commands", async 
 });
 
 Deno.test("onboarding: custom content path is passed to both generated tasks", async () => {
-  const dir = await scaffold({ contentDir: "pages here" });
+  const dir = await scaffold({ contentDir: "it's pages" });
   try {
     const config = JSON.parse(readFile(dir, "deno.json"));
-    assertMatch(config.tasks.build, /build --config 'pages here\/\.steno\/config.yml'/);
-    assertMatch(config.tasks.dev, /dev --config 'pages here\/\.steno\/config.yml'/);
+    assertMatch(config.tasks.build, /build --config "it's pages\/\.steno\/config.yml"/);
+    assertMatch(config.tasks.dev, /dev --config "it's pages\/\.steno\/config.yml"/);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -298,6 +298,7 @@ Deno.test("onboarding: config.yml has no plugins section when none selected", as
 Deno.test("onboarding: config.yml includes all official plugins", async () => {
   const dir = await scaffold({
     plugins: ["tailwind", "shiki", "seo", "docs", "search", "og", "image"],
+    siteUrl: "https://steno.example",
   });
 
   const config = readFile(dir, "content", ".steno", "config.yml");
@@ -309,6 +310,16 @@ Deno.test("onboarding: config.yml includes all official plugins", async () => {
   assertMatch(config, /package: "jsr:@steno\/plugin-og/);
   assertMatch(config, /package: "jsr:@steno\/plugin-image/);
   assertEquals(config.match(/mode: trusted/g)?.length, 7);
+  assertMatch(config, /siteUrl: "https:\/\/steno.example"/);
+  assertMatch(config, /sourceDir: "docs-source"/);
+  assertMatch(config, /layout: "layout"/);
+  assertEquals(fileExists(dir, "docs-source"), true);
+  const { tasks } = JSON.parse(readFile(dir, "deno.json"));
+  for (const task of [tasks.build, tasks.dev]) {
+    assertMatch(task, /TMPDIR=/);
+    assertMatch(task, /--allow-run=npm,npx/);
+    assertMatch(task, /--allow-ffi/);
+  }
 
   await Deno.remove(dir, { recursive: true });
 });
@@ -316,18 +327,58 @@ Deno.test("onboarding: config.yml includes all official plugins", async () => {
 Deno.test("onboarding: config.yml includes community plugins in isolated mode", async () => {
   const dir = await scaffold({
     plugins: [],
-    communityPlugins: ["jsr:@user/plugin-foo", "npm:some-plugin"],
+    communityPlugins: ["jsr:@user/plugin-foo@1.2.3", "npm:some-plugin@2.0.0"],
   });
 
   const config = readFile(dir, "content", ".steno", "config.yml");
   assertMatch(config, /plugins:/);
-  assertMatch(config, /package: "jsr:@user\/plugin-foo"/);
-  assertMatch(config, /package: "npm:some-plugin"/);
+  assertMatch(config, /package: "jsr:@user\/plugin-foo@1\.2\.3"/);
+  assertMatch(config, /package: "npm:some-plugin@2\.0\.0"/);
   assertEquals(config.match(/mode: isolated/g)?.length, 2);
   assertEquals(config.includes("mode: trusted"), false);
+  assertEquals(config.includes("permissions:"), false);
+  const { tasks } = JSON.parse(readFile(dir, "deno.json"));
+  for (const task of [tasks.build, tasks.dev]) {
+    assertMatch(
+      task,
+      /^deno cache --no-config --lock=deno\.plugins\.lock .*plugin-foo@1\.2\.3.*some-plugin@2\.0\.0.* && /,
+    );
+    assertMatch(task, /--allow-run=/);
+  }
 
   await Deno.remove(dir, { recursive: true });
 });
+
+Deno.test(
+  "onboarding: rejects unsupported and unversioned community plugins before writing",
+  async () => {
+    const dir = await Deno.makeTempDir();
+    try {
+      for (const pkg of [
+        "jsr:@steno/plugin-search",
+        "jsr:@steno/plugin-search@latest",
+        "npm:@example/plugin",
+        "https://example.com/plugin.ts",
+      ]) {
+        await assertRejects(
+          () =>
+            runOnboarding(dir, {
+              title: "Site",
+              description: "",
+              author: "",
+              communityPlugins: [pkg],
+              theme: "minimal",
+            }),
+          OnboardingError,
+          "version",
+        );
+        assertEquals([...Deno.readDirSync(dir)], []);
+      }
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+);
 
 Deno.test("onboarding: throws OnboardingError when files exist (no force)", async () => {
   const dir = await scaffold();
@@ -426,7 +477,17 @@ Deno.test("init CLI: both entrypoints honor help without scaffolding", async () 
         stderr: "piped",
       }).output();
       assertEquals(result.success, true, new TextDecoder().decode(result.stderr));
-      assertMatch(new TextDecoder().decode(result.stdout), /Usage:/);
+      const help = new TextDecoder().decode(result.stdout);
+      const choices = help.match(/Comma-separated official plugins:\s+([^\n]+)/)?.[1];
+      assertEquals(parsePluginChoices(choices), [
+        "tailwind",
+        "shiki",
+        "seo",
+        "docs",
+        "search",
+        "og",
+        "image",
+      ]);
       assertEquals([...Deno.readDirSync(dir)].length, 0);
     } finally {
       await Deno.remove(dir, { recursive: true });

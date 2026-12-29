@@ -44,14 +44,21 @@ plugins:
       authorName: Ada Lovelace
 ```
 
-See each plugin's own JSR page for its full option list. The scaffolder pins an exact version and
-runs every official plugin it offers in-process (`mode: trusted`); that's a deliberate choice, since
-they're maintained alongside Steno itself and reviewed the same way. If you add any of them
-manually, pin an exact version too, rather than a version range. See
-[Trust and permissions](#trust-and-permissions) below if you would rather run one in the stricter
-sandboxed mode instead; [Isolated plugin entries](config_reference.md#isolated-plugin-entries) lists
-the exact permission fields to grant (each plugin's own docs list what filesystem and network access
-it actually needs).
+The initializer writes unversioned JSR specifiers for official plugins and runs them in-process
+(`mode: trusted`). For projects that need an exact version, add it to the specifier in
+`content/.steno/config.yml`. See each plugin's JSR page for its full option list.
+
+The initializer asks for the SEO site's public URL and the Docs sync source directory. Use
+`--site-url` and `--docs-source` to supply these values in scripts. The defaults are
+`https://example.com` and a new `docs-source` directory. Replace the example URL before deploying.
+Tailwind needs Node.js with `npm` and `npx`. The generated tasks let it use the project directory
+for temporary files and grant Image the native access Sharp requires.
+
+Use `--community-plugins` with exact-version JSR or npm specifiers. The generated tasks prepare the
+separate `deno.plugins.lock` before Steno starts the isolated workers. The workers start with runtime
+permissions denied. For a selected plugin that writes build artifacts, pass its specifier to
+`--community-plugin-write` to authorize writes within the project, including the staging output.
+See [Isolated plugin entries](config_reference.md#isolated-plugin-entries) for more specific grants.
 
 ## Writing your own plugin
 
@@ -75,7 +82,7 @@ gets passed straight to your factory:
 ```yaml
 plugins:
   - jsr:@example/links
-  - package: npm:@example/minify
+  - package: npm:@example/minify@1.2.3
     mode: isolated
     options: { enabled: true }
 ```

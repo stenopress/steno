@@ -22,11 +22,10 @@ export function promptYesNo(label: string, defaultValue = false): boolean {
   }
 }
 
-export function promptPackageSpecifier(): string | undefined {
+export function promptPackageSpecifier(example = "jsr:@user/plugin-name"): string | undefined {
   const arrow = paint(c.purple, "›");
   return (
-    prompt(
-      `  ${arrow} Package specifier ${paint(c.gray, "(e.g. jsr:@user/plugin-name)")}`,
-    )?.trim() || undefined
+    prompt(`  ${arrow} Package specifier ${paint(c.gray, `(e.g. ${example})`)}`)?.trim() ||
+    undefined
   );
 }
