@@ -195,7 +195,6 @@ Deno.test({
           assertEquals(lock.specifiers[isolatedSearch], "1.0.1");
           assertStringIncludes(html, 'width="1" height="1" loading="lazy"');
         }
-        // Asset hashing adds a suffix before the stylesheet's extension.
         const assets = Array.from(Deno.readDirSync(join(projectDir, outputDir, "assets")));
         assertEquals(
           assets.some(
