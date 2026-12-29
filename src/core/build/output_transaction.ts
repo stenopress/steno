@@ -85,7 +85,6 @@ function validateOutputPaths(
         );
       }
       const inputParent = dirname(path);
-      // Stop once both paths are above the transaction's sibling directories.
       if (
         inputParent === path ||
         (isInside(outputDir, absolutePath) && isInside(realParent, realPath))
