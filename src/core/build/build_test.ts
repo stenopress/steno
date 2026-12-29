@@ -96,7 +96,7 @@ async function replacePlugins(steno: Steno, plugins: StenoPlugin[]): Promise<voi
   internals.plugins = plugins;
 }
 
-async function trackLayoutRenders(steno: Steno, rendered: string[]): Promise<void> {
+export async function trackLayoutRenders(steno: Steno, rendered: string[]): Promise<void> {
   const internals = steno as unknown as {
     runtimeLoadingPromise: Promise<unknown>;
     theme?: Theme;
@@ -548,10 +548,7 @@ export function registerBuildTests(): void {
 
       const cachePath = join(f.contentDir, ".steno", "build-cache.json");
 
-      const firstRendered: string[] = [];
-      const firstSteno = new Steno(f.configPath, false);
-      await trackLayoutRenders(firstSteno, firstRendered);
-      await firstSteno.build();
+      await new Steno(f.configPath, false).build();
       assertStringIncludes(Deno.readTextFileSync(cachePath), '"signature"');
 
       f.writePage("about.md", `---\ntitle: "About"\n---\nUpdated from new process.`);
