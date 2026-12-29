@@ -76,7 +76,7 @@ export type PluginSecurityConfig = PluginSourcePolicy;
 /** A single field definition in a collection frontmatter schema. */
 export interface CollectionFieldSchema {
   /** Expected frontmatter value type. */
-  type: "string" | "number" | "boolean" | "array";
+  type: "string" | "number" | "boolean" | "array" | "date";
   /** Whether every item must define the field. */
   required?: boolean;
 }

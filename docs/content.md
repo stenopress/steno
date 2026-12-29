@@ -149,18 +149,22 @@ collections:
     filter: { draft: false }
     schema:
       title: { type: string }
-      date: { type: string }
+      date: { type: date }
       tags: { type: array, required: false }
 ```
 
-- `sortBy` names a frontmatter field to sort by (its values are compared as text; an item missing
-  that field sorts last).
+- `sortBy` names a frontmatter field to sort by. Dates are compared chronologically. Other values
+  are compared as text, with dates represented in ISO format when compared to text. An item
+  missing the field sorts last.
 - `order` is `asc` or `desc`.
-- `limit` keeps only the first N items, after sorting and filtering.
+- `limit` keeps only the first N items, after sorting and filtering. Set it to `0` to keep the
+  collection empty.
 - `filter` keeps only items whose frontmatter matches every key/value pair listed (an exact match,
   not a partial one).
-- `schema` validates frontmatter across every item in the collection: each field must be `string`,
-  `number`, `boolean`, or `array`, and is required unless you set `required: false`.
+- `schema` validates frontmatter across every item in the collection. Each field must be `string`,
+  `number`, `boolean`, `array`, or `date`, and is required unless you set `required: false`. Use
+  `date` for parsed dates such as `date: 2026-07-18` in YAML and `string` for quoted dates such as
+  `date: "2026-07-18"`.
 
 Use a collection from a layout like any other list:
 
