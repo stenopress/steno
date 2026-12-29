@@ -18,7 +18,7 @@ export interface CollectionItem {
   url: string;
   /** Parsed frontmatter fields. */
   frontmatter: Record<string, unknown>;
-  /** Markdown body without frontmatter. */
+  /** Rendered HTML from the Markdown body. */
   content: string;
 }
 
@@ -247,23 +247,19 @@ export async function buildCollections(
     const url = resolvePageRoute(page, shortUrls).url;
 
     const collection = (collections[collectionName] ??= { name: collectionName, items: [] });
-    collection.items.push({
+    const item: CollectionItem = {
       url,
       frontmatter: page.frontmatter,
       content: htmlContent,
-    });
+    };
+    collection.items.push(item);
 
     // validate against schema if defined
     const schema = Object.hasOwn(collectionConfigs, collectionName)
       ? collectionConfigs[collectionName]?.schema
       : undefined;
     if (schema) {
-      validateCollectionItem(
-        collection.items[collection.items.length - 1],
-        schema,
-        page.relPath,
-        collectionName,
-      );
+      validateCollectionItem(item, schema, page.relPath, collectionName);
     }
   }
 

@@ -1,8 +1,8 @@
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { dirname, join } from "@std/path";
 import { buildCollections } from "./collections.ts";
 import { loadConfig } from "./config.ts";
-import type { SiteConfig } from "../types.ts";
+import type { SiteConfig, StenoPlugin } from "../types.ts";
 
 function makeConfig(overrides: Partial<SiteConfig> = {}): SiteConfig {
   return {
@@ -13,22 +13,32 @@ function makeConfig(overrides: Partial<SiteConfig> = {}): SiteConfig {
   };
 }
 
+async function collect(
+  files: Record<string, string>,
+  config: Partial<SiteConfig> = {},
+  plugins: StenoPlugin[] = [],
+) {
+  const contentDir = await Deno.makeTempDir();
+  try {
+    for (const [path, source] of Object.entries(files)) {
+      const file = join(contentDir, path);
+      await Deno.mkdir(dirname(file), { recursive: true });
+      await Deno.writeTextFile(file, source);
+    }
+    return await buildCollections(contentDir, makeConfig(config), plugins);
+  } finally {
+    await Deno.remove(contentDir, { recursive: true });
+  }
+}
+
 export function registerCollectionTests(): void {
   Deno.test({
     name: "collections: auto-detects collection from subdirectory",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "first-post.md"),
-        `---\ntitle: "First Post"\ndate: "2024-01-01"\n---\nHello world.`,
-      );
-
-      const collections = await buildCollections(contentDir, makeConfig(), []);
-
+      const collections = await collect({
+        "blog/first-post.md": '---\ntitle: "First Post"\ndate: "2024-01-01"\n---\nHello world.',
+      });
       assertEquals(Object.keys(collections), ["blog"]);
       assertEquals(collections.blog.items.length, 1);
       assertEquals(collections.blog.items[0].frontmatter.title, "First Post");
@@ -39,15 +49,8 @@ export function registerCollectionTests(): void {
     name: "collections: root-level pages are not collected",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(contentDir, { recursive: true });
-
-      Deno.writeTextFileSync(join(contentDir, "index.md"), `---\ntitle: "Home"\n---\nWelcome.`);
-
-      const collections = await buildCollections(contentDir, makeConfig(), []);
-
-      assertEquals(Object.keys(collections).length, 0);
+      const collections = await collect({ "index.md": '---\ntitle: "Home"\n---\nWelcome.' });
+      assertEquals(Object.keys(collections), []);
     },
   });
 
@@ -55,18 +58,10 @@ export function registerCollectionTests(): void {
     name: "collections: item contains url, frontmatter and rendered content",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "my-post.md"),
-        `---\ntitle: "My Post"\n---\n# Heading`,
-      );
-
-      const collections = await buildCollections(contentDir, makeConfig(), []);
+      const collections = await collect({
+        "blog/my-post.md": '---\ntitle: "My Post"\n---\n# Heading',
+      });
       const item = collections.blog.items[0];
-
       assertEquals(item.url, "/blog/my-post.html");
       assertEquals(item.frontmatter.title, "My Post");
       assertStringIncludes(item.content, "<h1>Heading</h1>");
@@ -77,21 +72,10 @@ export function registerCollectionTests(): void {
     name: "collections: shortUrls affects item url",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "my-post.md"),
-        `---\ntitle: "My Post"\n---\nContent.`,
+      const collections = await collect(
+        { "blog/my-post.md": "Content." },
+        { custom: { shortUrls: true } },
       );
-
-      const collections = await buildCollections(
-        contentDir,
-        makeConfig({ custom: { shortUrls: true } }),
-        [],
-      );
-
       assertEquals(collections.blog.items[0].url, "/blog/my-post");
     },
   });
@@ -100,22 +84,11 @@ export function registerCollectionTests(): void {
     name: "collections: item URLs honor page permalinks",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "my-post.md"),
-        `---\ntitle: "My Post"\nsteno:\n  permalink: /notes/hello/\n---\nContent.`,
+      const collections = await collect(
+        { "blog/my-post.md": "---\nsteno:\n  permalink: /notes/hello/\n---\nContent." },
+        { custom: { shortUrls: true } },
       );
-
-      const collections = await buildCollections(
-        contentDir,
-        makeConfig({ custom: { shortUrls: true } }),
-        [],
-      );
-
       assertEquals(collections.blog.items[0].url, "/notes/hello/");
-      Deno.removeSync(tempDir, { recursive: true });
     },
   });
 
@@ -123,19 +96,10 @@ export function registerCollectionTests(): void {
     name: "collections: multiple collections are detected independently",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-      Deno.mkdirSync(join(contentDir, "projects"), { recursive: true });
-
-      Deno.writeTextFileSync(join(contentDir, "blog", "post.md"), `---\ntitle: "Post"\n---\nBlog.`);
-      Deno.writeTextFileSync(
-        join(contentDir, "projects", "steno.md"),
-        `---\ntitle: "Steno"\n---\nProject.`,
-      );
-
-      const collections = await buildCollections(contentDir, makeConfig(), []);
-
+      const collections = await collect({
+        "blog/post.md": "Blog.",
+        "projects/steno.md": "Project.",
+      });
       assertEquals(collections.blog.items.length, 1);
       assertEquals(collections.projects.items.length, 1);
     },
@@ -173,27 +137,17 @@ export function registerCollectionTests(): void {
     name: "collections: sortBy sorts items ascending by default",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "b.md"),
-        `---\ntitle: "B Post"\ndate: "2024-02-01"\n---\nB.`,
+      const collections = await collect(
+        {
+          "blog/a.md": '---\ndate: "2024-02-01"\n---\nA.',
+          "blog/b.md": '---\ndate: "2024-01-01"\n---\nB.',
+        },
+        { collections: { blog: { sortBy: "date" } } },
       );
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "a.md"),
-        `---\ntitle: "A Post"\ndate: "2024-01-01"\n---\nA.`,
+      assertEquals(
+        collections.blog.items.map(({ frontmatter }) => frontmatter.date),
+        ["2024-01-01", "2024-02-01"],
       );
-
-      const collections = await buildCollections(
-        contentDir,
-        makeConfig({ collections: { blog: { sortBy: "date", order: "asc" } } }),
-        [],
-      );
-
-      assertEquals(collections.blog.items[0].frontmatter.date, "2024-01-01");
-      assertEquals(collections.blog.items[1].frontmatter.date, "2024-02-01");
     },
   });
 
@@ -201,29 +155,17 @@ export function registerCollectionTests(): void {
     name: "collections: sortBy desc reverses order",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "a.md"),
-        `---\ntitle: "A Post"\ndate: "2024-01-01"\n---\nA.`,
+      const collections = await collect(
+        {
+          "blog/a.md": '---\ndate: "2024-01-01"\n---\nA.',
+          "blog/b.md": '---\ndate: "2024-02-01"\n---\nB.',
+        },
+        { collections: { blog: { sortBy: "date", order: "desc" } } },
       );
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "b.md"),
-        `---\ntitle: "B Post"\ndate: "2024-02-01"\n---\nB.`,
+      assertEquals(
+        collections.blog.items.map(({ frontmatter }) => frontmatter.date),
+        ["2024-02-01", "2024-01-01"],
       );
-
-      const collections = await buildCollections(
-        contentDir,
-        makeConfig({
-          collections: { blog: { sortBy: "date", order: "desc" } },
-        }),
-        [],
-      );
-
-      assertEquals(collections.blog.items[0].frontmatter.date, "2024-02-01");
-      assertEquals(collections.blog.items[1].frontmatter.date, "2024-01-01");
     },
   });
 
@@ -265,32 +207,17 @@ export function registerCollectionTests(): void {
     name: "collections: limit caps the number of items",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      for (let i = 1; i <= 5; i++) {
-        Deno.writeTextFileSync(
-          join(contentDir, "blog", `post-${i}.md`),
-          `---\ntitle: "Post ${i}"\n---\nContent.`,
-        );
-      }
-
-      const collections = await buildCollections(
-        contentDir,
-        makeConfig({ collections: { blog: { limit: 3 } } }),
-        [],
-      );
-
+      const posts = {
+        "blog/a.md": "A.",
+        "blog/b.md": "B.",
+        "blog/c.md": "C.",
+        "blog/d.md": "D.",
+        "blog/e.md": "E.",
+      };
+      const collections = await collect(posts, { collections: { blog: { limit: 3 } } });
       assertEquals(collections.blog.items.length, 3);
-
-      const empty = await buildCollections(
-        contentDir,
-        makeConfig({ collections: { blog: { limit: 0 } } }),
-        [],
-      );
+      const empty = await collect(posts, { collections: { blog: { limit: 0 } } });
       assertEquals(empty.blog.items, []);
-      Deno.removeSync(tempDir, { recursive: true });
     },
   });
 
@@ -298,22 +225,11 @@ export function registerCollectionTests(): void {
     name: "collections: html transforms from plugins are applied",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "post.md"),
-        `---\ntitle: "Post"\n---\nHello.`,
-      );
-
       const plugin = {
         name: "test",
         transformHtml: (html: string) => html + "<!-- transformed -->",
       };
-
-      const collections = await buildCollections(contentDir, makeConfig(), [plugin]);
-
+      const collections = await collect({ "blog/post.md": "Hello." }, {}, [plugin]);
       assertStringIncludes(collections.blog.items[0].content, "<!-- transformed -->");
     },
   });
@@ -322,18 +238,8 @@ export function registerCollectionTests(): void {
     name: "collections: .steno directory is ignored",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, ".steno"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, ".steno", "config.md"),
-        `---\ntitle: "Internal"\n---\nInternal.`,
-      );
-
-      const collections = await buildCollections(contentDir, makeConfig(), []);
-
-      assertEquals(Object.keys(collections).length, 0);
+      const collections = await collect({ ".steno/config.md": "Internal." });
+      assertEquals(Object.keys(collections), []);
     },
   });
 
@@ -397,33 +303,17 @@ custom:
     name: "collections: filter removes items based on frontmatter",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      // Create one draft post and one published post
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "draft.md"),
-        `---\ntitle: "Draft"\ndraft: true\n---\nDraft content.`,
+      const collections = await collect(
+        {
+          "blog/draft.md": "---\ntitle: Draft\ndraft: true\n---\nDraft content.",
+          "blog/live.md": "---\ntitle: Live\ndraft: false\n---\nLive content.",
+        },
+        { collections: { blog: { filter: { draft: false } } } },
       );
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "live.md"),
-        `---\ntitle: "Live"\ndraft: false\n---\nLive content.`,
+      assertEquals(
+        collections.blog.items.map(({ frontmatter }) => frontmatter.title),
+        ["Live"],
       );
-
-      // Filter for draft: false
-      const collections = await buildCollections(
-        contentDir,
-        makeConfig({
-          collections: {
-            blog: { filter: { draft: false } },
-          },
-        }),
-        [],
-      );
-
-      assertEquals(collections.blog.items.length, 1);
-      assertEquals(collections.blog.items[0].frontmatter.title, "Live");
     },
   });
 
@@ -431,40 +321,20 @@ custom:
     name: "collections: throws when required field is missing",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "post.md"),
-        `---\ntitle: "My Post"\n---\nContent.`,
-      );
-
-      let threw = false;
-      try {
-        await buildCollections(
-          contentDir,
-          makeConfig({
-            collections: {
-              blog: {
-                schema: {
-                  title: { type: "string", required: true },
-                  date: { type: "string", required: true }, // missing
-                },
+      await assertRejects(
+        () =>
+          collect(
+            { "blog/my-post.md": "---\ntitle: My Post\n---\nContent." },
+            {
+              collections: {
+                blog: { schema: { title: { type: "string" }, date: { type: "string" } } },
               },
             },
-          }),
-          [],
-        );
-      } catch (e) {
-        threw = true;
-        assertStringIncludes((e as Error).message, "date");
-        assertStringIncludes((e as Error).message, "required but missing");
-        assertStringIncludes((e as Error).message, "blog");
-      }
-
-      assertEquals(threw, true);
-      Deno.removeSync(tempDir, { recursive: true });
+          ),
+        Error,
+        'Schema validation failed for "blog/my-post.md" in collection "blog":\n' +
+          '  - "date" is required but missing',
+      );
     },
   });
 
@@ -472,39 +342,16 @@ custom:
     name: "collections: throws when field has wrong type",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "post.md"),
-        `---\ntitle: 42\n---\nContent.`, // title is number, not string
+      await assertRejects(
+        () =>
+          collect(
+            { "blog/post.md": "---\ntitle: 42\n---\nContent." },
+            { collections: { blog: { schema: { title: { type: "string" } } } } },
+          ),
+        Error,
+        'Schema validation failed for "blog/post.md" in collection "blog":\n' +
+          '  - "title" must be of type "string", got "number"',
       );
-
-      let threw = false;
-      try {
-        await buildCollections(
-          contentDir,
-          makeConfig({
-            collections: {
-              blog: {
-                schema: {
-                  title: { type: "string", required: true },
-                },
-              },
-            },
-          }),
-          [],
-        );
-      } catch (e) {
-        threw = true;
-        assertStringIncludes((e as Error).message, "title");
-        assertStringIncludes((e as Error).message, `type "string"`);
-        assertStringIncludes((e as Error).message, `got "number"`);
-      }
-
-      assertEquals(threw, true);
-      Deno.removeSync(tempDir, { recursive: true });
     },
   });
 
@@ -512,19 +359,9 @@ custom:
     name: "collections: passes when all required fields are present and correct",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "post.md"),
-        `---\ntitle: "My Post"\ndate: "2026-01-01"\ntags:\n  - deno\n---\nContent.`,
-      );
-
-      // should not throw
-      const collections = await buildCollections(
-        contentDir,
-        makeConfig({
+      const collections = await collect(
+        { "blog/post.md": '---\ntitle: My Post\ndate: "2026-01-01"\ntags: [deno]\n---\nContent.' },
+        {
           collections: {
             blog: {
               schema: {
@@ -534,12 +371,9 @@ custom:
               },
             },
           },
-        }),
-        [],
+        },
       );
-
       assertEquals(collections.blog.items.length, 1);
-      Deno.removeSync(tempDir, { recursive: true });
     },
   });
 
@@ -578,70 +412,11 @@ custom:
     name: "collections: optional field missing does not throw",
     permissions: { read: true, write: true },
     fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "post.md"),
-        `---\ntitle: "My Post"\n---\nContent.`,
+      const collections = await collect(
+        { "blog/post.md": "---\ntitle: My Post\n---\nContent." },
+        { collections: { blog: { schema: { tags: { type: "array", required: false } } } } },
       );
-
-      // tags is optional - should not throw even though it's missing
-      const collections = await buildCollections(
-        contentDir,
-        makeConfig({
-          collections: {
-            blog: {
-              schema: {
-                title: { type: "string", required: true },
-                tags: { type: "array", required: false },
-              },
-            },
-          },
-        }),
-        [],
-      );
-
       assertEquals(collections.blog.items.length, 1);
-      Deno.removeSync(tempDir, { recursive: true });
-    },
-  });
-
-  Deno.test({
-    name: "collections: error message includes page path and collection name",
-    permissions: { read: true, write: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
-      const contentDir = join(tempDir, "content");
-      Deno.mkdirSync(join(contentDir, "blog"), { recursive: true });
-
-      Deno.writeTextFileSync(
-        join(contentDir, "blog", "my-post.md"),
-        `---\ntitle: "Post"\n---\nContent.`,
-      );
-
-      let errorMessage = "";
-      try {
-        await buildCollections(
-          contentDir,
-          makeConfig({
-            collections: {
-              blog: {
-                schema: {
-                  date: { type: "string", required: true },
-                },
-              },
-            },
-          }),
-          [],
-        );
-      } catch (e) {
-        errorMessage = (e as Error).message;
-      }
-
-      assertStringIncludes(errorMessage, "blog/my-post.md");
-      assertStringIncludes(errorMessage, "blog");
     },
   });
 }
