@@ -1,6 +1,7 @@
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { buildCollections } from "./collections.ts";
+import { loadConfig } from "./config.ts";
 import type { SiteConfig } from "../types.ts";
 
 function makeConfig(overrides: Partial<SiteConfig> = {}): SiteConfig {
@@ -141,6 +142,34 @@ export function registerCollectionTests(): void {
   });
 
   Deno.test({
+    name: "collections: folder names that shadow object properties are collected",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const contentDir = await Deno.makeTempDir();
+      try {
+        for (const name of ["constructor", "__proto__"]) {
+          await Deno.mkdir(join(contentDir, name));
+          await Deno.writeTextFile(join(contentDir, name, "a.md"), "Content.");
+        }
+
+        const collections = await buildCollections(contentDir, makeConfig(), []);
+        assertEquals(Object.keys(collections).sort(), ["__proto__", "constructor"]);
+        assertEquals(collections["constructor"].items[0].url, "/constructor/a.html");
+        assertEquals(collections["__proto__"].items[0].url, "/__proto__/a.html");
+
+        const configured = await buildCollections(
+          contentDir,
+          makeConfig({ collections: { constructor: { limit: 0 } } }),
+          [],
+        );
+        assertEquals(configured["constructor"].items, []);
+      } finally {
+        await Deno.remove(contentDir, { recursive: true });
+      }
+    },
+  });
+
+  Deno.test({
     name: "collections: sortBy sorts items ascending by default",
     permissions: { read: true, write: true },
     fn: async () => {
@@ -199,6 +228,40 @@ export function registerCollectionTests(): void {
   });
 
   Deno.test({
+    name: "collections: unquoted YAML dates sort chronologically",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const contentDir = await Deno.makeTempDir();
+      try {
+        await Deno.mkdir(join(contentDir, "posts"));
+        const dates = ["2026-01-05", "2026-02-06", "2026-03-03"];
+        for (const date of dates) {
+          await Deno.writeTextFile(
+            join(contentDir, "posts", `${date}.md`),
+            `---\ndate: ${date}\n---\nContent.`,
+          );
+        }
+        await Deno.writeTextFile(join(contentDir, "posts", "undated.md"), "Undated.");
+
+        for (const order of ["asc", "desc"] as const) {
+          const collections = await buildCollections(
+            contentDir,
+            makeConfig({ collections: { posts: { sortBy: "date", order } } }),
+            [],
+          );
+          const orderedDates = order === "asc" ? dates : [...dates].reverse();
+          assertEquals(
+            collections.posts.items.map(({ url }) => url),
+            [...orderedDates.map((date) => `/posts/${date}.html`), "/posts/undated.html"],
+          );
+        }
+      } finally {
+        await Deno.remove(contentDir, { recursive: true });
+      }
+    },
+  });
+
+  Deno.test({
     name: "collections: limit caps the number of items",
     permissions: { read: true, write: true },
     fn: async () => {
@@ -220,6 +283,14 @@ export function registerCollectionTests(): void {
       );
 
       assertEquals(collections.blog.items.length, 3);
+
+      const empty = await buildCollections(
+        contentDir,
+        makeConfig({ collections: { blog: { limit: 0 } } }),
+        [],
+      );
+      assertEquals(empty.blog.items, []);
+      Deno.removeSync(tempDir, { recursive: true });
     },
   });
 
@@ -469,6 +540,37 @@ custom:
 
       assertEquals(collections.blog.items.length, 1);
       Deno.removeSync(tempDir, { recursive: true });
+    },
+  });
+
+  Deno.test({
+    name: "collections: date schema accepts YAML dates and rejects quoted strings",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const tempDir = await Deno.makeTempDir();
+      try {
+        const contentDir = join(tempDir, "content");
+        const configPath = join(tempDir, "config.yml");
+        const postPath = join(contentDir, "posts", "a.md");
+        await Deno.mkdir(join(contentDir, "posts"), { recursive: true });
+        await Deno.writeTextFile(
+          configPath,
+          "title: Test\ndescription: Test\nauthor: Tester\ncollections:\n  posts:\n    schema:\n      date: { type: date }\n",
+        );
+        const config = loadConfig(configPath);
+        await Deno.writeTextFile(postPath, "---\ndate: 2026-01-05\n---\nContent.");
+        const collections = await buildCollections(contentDir, config, []);
+        assertEquals(collections.posts.items[0].frontmatter.date, new Date("2026-01-05"));
+
+        await Deno.writeTextFile(postPath, '---\ndate: "2026-01-05"\n---\nContent.');
+        await assertRejects(
+          () => buildCollections(contentDir, config, []),
+          Error,
+          '"date" must be of type "date", got "string"',
+        );
+      } finally {
+        await Deno.remove(tempDir, { recursive: true });
+      }
     },
   });
 

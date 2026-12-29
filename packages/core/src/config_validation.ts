@@ -150,12 +150,18 @@ function checkCollections(
             continue;
           }
           const type = fieldSchema.type;
-          if (type !== "string" && type !== "number" && type !== "boolean" && type !== "array") {
+          if (
+            type !== "string" &&
+            type !== "number" &&
+            type !== "boolean" &&
+            type !== "array" &&
+            type !== "date"
+          ) {
             invalid(
               diagnostics,
               configPath,
               `${fieldBase}.type`,
-              '"string", "number", "boolean", or "array"',
+              '"string", "number", "boolean", "array", or "date"',
             );
           }
           if (fieldSchema.required !== undefined && typeof fieldSchema.required !== "boolean") {

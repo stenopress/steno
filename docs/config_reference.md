@@ -56,7 +56,7 @@ collections:
     filter: { draft: false }
     schema:
       title: { type: string }
-      date: { type: string }
+      date: { type: date }
       tags: { type: array, required: false }
 
 redirects:

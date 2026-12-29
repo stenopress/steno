@@ -155,14 +155,17 @@ function sortItems(items: CollectionItem[], collectionConfig?: CollectionConfig)
       if (aVal === undefined) return 1;
       if (bVal === undefined) return -1;
 
-      const aStr = String(aVal);
-      const bStr = String(bVal);
-
-      return order === "desc" ? bStr.localeCompare(aStr) : aStr.localeCompare(bStr);
+      const comparison =
+        aVal instanceof Date && bVal instanceof Date
+          ? aVal.getTime() - bVal.getTime()
+          : String(aVal instanceof Date ? aVal.toJSON() : aVal).localeCompare(
+              String(bVal instanceof Date ? bVal.toJSON() : bVal),
+            );
+      return order === "desc" ? -comparison : comparison;
     });
   }
 
-  if (collectionConfig?.limit) {
+  if (collectionConfig?.limit !== undefined) {
     result = result.slice(0, collectionConfig.limit);
   }
 
@@ -187,7 +190,8 @@ function validateCollectionItem(
       continue;
     }
 
-    const actualType = Array.isArray(value) ? "array" : typeof value;
+    const actualType =
+      value instanceof Date ? "date" : Array.isArray(value) ? "array" : typeof value;
     if (actualType !== rule.type) {
       errors.push(`  - "${field}" must be of type "${rule.type}", got "${actualType}"`);
     }
@@ -222,7 +226,7 @@ export async function buildCollections(
     htmlCache?: Map<string, string>;
   } = {},
 ): Promise<CollectionMap> {
-  const collections: CollectionMap = {};
+  const collections: CollectionMap = Object.create(null);
   const shortUrls = resolveShortUrls(config);
   const collectionConfigs = config.collections ?? {};
   const markdownPages = pages ?? (await collectMarkdownPages(contentDir));
@@ -242,20 +246,20 @@ export async function buildCollections(
 
     const url = resolvePageRoute(page, shortUrls).url;
 
-    if (!collections[collectionName]) {
-      collections[collectionName] = { name: collectionName, items: [] };
-    }
-    collections[collectionName].items.push({
+    const collection = (collections[collectionName] ??= { name: collectionName, items: [] });
+    collection.items.push({
       url,
       frontmatter: page.frontmatter,
       content: htmlContent,
     });
 
     // validate against schema if defined
-    const schema = collectionConfigs[collectionName]?.schema;
+    const schema = Object.hasOwn(collectionConfigs, collectionName)
+      ? collectionConfigs[collectionName]?.schema
+      : undefined;
     if (schema) {
       validateCollectionItem(
-        collections[collectionName].items[collections[collectionName].items.length - 1],
+        collection.items[collection.items.length - 1],
         schema,
         page.relPath,
         collectionName,
@@ -265,7 +269,7 @@ export async function buildCollections(
 
   // Apply filter, then sort/order/limit from config
   for (const [name, collection] of Object.entries(collections)) {
-    const config = collectionConfigs[name];
+    const config = Object.hasOwn(collectionConfigs, name) ? collectionConfigs[name] : undefined;
     let items = collection.items;
 
     if (config?.filter) {
