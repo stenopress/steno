@@ -636,7 +636,7 @@ export function registerBuildTests(): void {
     permissions: { read: true, write: true },
     fn: async () => {
       const f = createFixture();
-      const themeDir = f.writeTheme({ layout: `<html><body>{@html content}</body></html>` });
+      const themeDir = f.writeTheme();
       f.writeConfig(`theme: "${themeDir}"\n`);
       f.writePage("index.md", `---\ntitle: "Home"\nlayout: layout\n---\nHome.`);
       f.writePage("about.md", `---\ntitle: "About"\nlayout: layout\n---\nAbout.`);
@@ -673,7 +673,7 @@ export function registerBuildTests(): void {
     permissions: { read: true, write: true },
     fn: async () => {
       const f = createFixture();
-      const themeDir = f.writeTheme({ layout: `<html><body>{@html content}</body></html>` });
+      const themeDir = f.writeTheme();
       f.writeConfig(`theme: "${themeDir}"\n`);
       f.writePage("index.md", `---\ntitle: "Home"\nlayout: layout\n---\nHome.`);
       f.writePage("about.md", `---\ntitle: "About"\nlayout: layout\n---\nAbout.`);
