@@ -127,14 +127,12 @@ class IsolatedPluginClient {
   #child?: Deno.ChildProcess;
   #writer?: WritableStreamDefaultWriter<Uint8Array>;
   #nextId = 1;
-  #pending = new Map<
-    number,
-    {
-      resolve: (response: IsolatedPluginResponse) => void;
-      reject: (error: Error) => void;
-    }
-  >();
-  #starting?: Promise<IsolatedPluginResponse>;
+  #pending?: {
+    id: number;
+    resolve: (response: IsolatedPluginResponse) => void;
+    reject: (error: Error) => void;
+  };
+  #tail: Promise<unknown> = Promise.resolve();
 
   constructor(entry: PluginEntry) {
     this.#packageName = entry.package;
@@ -147,8 +145,6 @@ class IsolatedPluginClient {
   }
 
   async initialize(): Promise<IsolatedPluginResponse> {
-    if (this.#child && this.#starting) return await this.#starting;
-
     const command = new Deno.Command(Deno.execPath(), {
       args: workerArgs(this.#packageName, this.#permissions, this.#memoryMb, this.#lockFile),
       stdin: "piped",
@@ -157,31 +153,40 @@ class IsolatedPluginClient {
       clearEnv: true,
       env: allowedEnvironment(this.#permissions.env),
     });
-    this.#child = command.spawn();
-    this.#writer = this.#child.stdin.getWriter();
-    this.#readResponses(this.#child.stdout);
-    this.#watchExit(this.#child);
-    this.#starting = this.#request(
-      {
-        type: "init",
-        package: this.#packageName,
-        options: this.#options,
-      },
-      Math.max(DEFAULT_TIMEOUT_MS, this.#timeoutMs),
+    const child = command.spawn();
+    this.#child = child;
+    this.#writer = child.stdin.getWriter();
+    this.#readResponses(child);
+    this.#watchExit(child);
+    try {
+      return await this.#request(
+        { type: "init", package: this.#packageName, options: this.#options },
+        Math.max(DEFAULT_TIMEOUT_MS, this.#timeoutMs),
+      );
+    } catch (error) {
+      if (this.#child === child) this.close();
+      throw error;
+    }
+  }
+
+  call(hook: IsolatedPluginHook, payload: unknown): Promise<unknown> {
+    if (!this.#child) this.#tail = this.initialize();
+    const child = this.#child;
+    const result = this.#tail.then(async () => {
+      if (this.#child !== child) throw new Error(`Isolated plugin "${this.#packageName}" closed.`);
+      return (await this.#request({ type: "hook", hook, payload })).result;
+    });
+    this.#tail = result.then(
+      () => undefined,
+      () => undefined,
     );
-    return await this.#starting;
+    return result;
   }
 
-  async call(hook: IsolatedPluginHook, payload: unknown): Promise<unknown> {
-    await this.initialize();
-    return (await this.#request({ type: "hook", hook, payload })).result;
-  }
-
-  close(): void {
+  close(error = new Error(`Isolated plugin "${this.#packageName}" closed.`)): void {
     const child = this.#child;
     this.#child = undefined;
     this.#writer = undefined;
-    this.#starting = undefined;
     if (child) {
       try {
         child.kill();
@@ -189,7 +194,8 @@ class IsolatedPluginClient {
         // The worker already exited.
       }
     }
-    this.#rejectAll(new Error(`Isolated plugin "${this.#packageName}" closed.`));
+    this.#pending?.reject(error);
+    this.#pending = undefined;
   }
 
   async #request(
@@ -210,34 +216,29 @@ class IsolatedPluginClient {
       throw new Error("Isolated plugin worker is unavailable.");
     }
 
-    const response = new Promise<IsolatedPluginResponse>((resolve, reject) => {
-      this.#pending.set(id, { resolve, reject });
-    });
-    await this.#writer.write(encoded);
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        const error = new Error(
-          `Isolated plugin "${this.#packageName}" timed out after ${timeoutMs}ms.`,
-        );
-        this.#pending.delete(id);
-        reject(error);
-        this.close();
-      }, timeoutMs);
-    });
-
+    const { promise, resolve, reject } = Promise.withResolvers<IsolatedPluginResponse>();
+    this.#pending = { id, resolve, reject };
+    const timer = setTimeout(() => {
+      this.close(
+        new Error(`Isolated plugin "${this.#packageName}" timed out after ${timeoutMs}ms.`),
+      );
+    }, timeoutMs);
     try {
-      return await Promise.race([response, timeout]);
+      this.#writer.write(encoded).catch(reject);
+      return await promise;
+    } catch (error) {
+      if (this.#pending?.id === id) this.close();
+      throw error;
     } finally {
       clearTimeout(timer);
-      this.#pending.delete(id);
+      if (this.#pending?.id === id) this.#pending = undefined;
     }
   }
 
-  async #readResponses(stream: ReadableStream<Uint8Array>): Promise<void> {
+  async #readResponses(child: Deno.ChildProcess): Promise<void> {
     try {
-      for await (const line of readProtocolLines(stream, this.#maxOutputBytes)) {
+      for await (const line of readProtocolLines(child.stdout, this.#maxOutputBytes)) {
+        if (this.#child !== child) return;
         if (utf8ByteLength(line) > this.#maxOutputBytes) {
           throw new Error(`Isolated plugin response exceeds ${this.#maxOutputBytes} bytes.`);
         }
@@ -245,8 +246,8 @@ class IsolatedPluginClient {
         if (response.version !== ISOLATED_PLUGIN_PROTOCOL_VERSION) {
           throw new Error("Isolated plugin protocol version mismatch.");
         }
-        const pending = this.#pending.get(response.id);
-        if (!pending) continue;
+        const pending = this.#pending;
+        if (pending?.id !== response.id) continue;
         if (response.ok) {
           pending.resolve(response);
         } else {
@@ -257,30 +258,22 @@ class IsolatedPluginClient {
               }`,
             ),
           );
-          this.close();
           return;
         }
       }
     } catch (error) {
-      this.#rejectAll(error instanceof Error ? error : new Error(String(error)));
-      this.close();
+      if (this.#child === child) {
+        this.close(error instanceof Error ? error : new Error(String(error)));
+      }
     }
   }
 
   async #watchExit(child: Deno.ChildProcess): Promise<void> {
     const status = await child.status;
     if (this.#child !== child) return;
-    this.#child = undefined;
-    this.#writer = undefined;
-    this.#starting = undefined;
-    this.#rejectAll(
+    this.close(
       new Error(`Isolated plugin "${this.#packageName}" exited with code ${status.code}.`),
     );
-  }
-
-  #rejectAll(error: Error): void {
-    for (const pending of this.#pending.values()) pending.reject(error);
-    this.#pending.clear();
   }
 }
 

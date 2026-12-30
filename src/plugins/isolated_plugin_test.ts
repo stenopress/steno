@@ -1,5 +1,6 @@
 import { assertEquals, assertNotEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
+import { Steno } from "../core/steno.ts";
 import { loadPlugins } from "../core/config.ts";
 import {
   disposeIsolatedPlugins,
@@ -13,7 +14,113 @@ function writePlugin(directory: string, name: string, source: string): string {
   return `file://${path}`;
 }
 
+async function assertWorkersExit(run: (pkg: string, directory: string) => Promise<void>) {
+  const directory = Deno.makeTempDirSync();
+  const pkg = writePlugin(directory, "ok.ts", 'export default () => ({ name: "ok" });');
+  await using workers = new AsyncDisposableStack();
+  const exits: Promise<Deno.CommandStatus>[] = [];
+  const spawn = Deno.Command.prototype.spawn;
+  Deno.Command.prototype.spawn = function () {
+    const child = workers.use(spawn.call(this));
+    exits.push(child.status);
+    return child;
+  };
+  try {
+    await run(pkg, directory);
+    const exited = await Promise.race([
+      Promise.all(exits),
+      new Promise((resolve) => {
+        AbortSignal.timeout(2000).onabort = () => resolve(null);
+      }),
+    ]);
+    assertNotEquals(exited, null, "An isolated plugin worker is still running");
+  } finally {
+    Deno.Command.prototype.spawn = spawn;
+    Deno.removeSync(directory, { recursive: true });
+  }
+}
+
 export function registerIsolatedPluginTests(): void {
+  Deno.test("isolated plugins: queued hooks each receive their full timeout", async () => {
+    const directory = Deno.makeTempDirSync();
+    const plugin = await loadIsolatedPlugin({
+      package: writePlugin(
+        directory,
+        "slow.ts",
+        `
+        export default () => ({
+          name: "slow",
+          async transformHtml(html) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            return html;
+          },
+        });
+      `,
+      ),
+      mode: "isolated",
+      timeoutMs: 300,
+    });
+    try {
+      const pages = ["a", "b", "c", "d", "e"];
+      assertEquals(await Promise.all(pages.map((page) => plugin.transformHtml!(page))), pages);
+    } finally {
+      disposeIsolatedPlugins([plugin]);
+      Deno.removeSync(directory, { recursive: true });
+    }
+  });
+
+  Deno.test("isolated plugins: workers exit after oversized init", async () => {
+    await assertWorkersExit(async (pkg) => {
+      await assertRejects(
+        () => loadIsolatedPlugin({ package: pkg, mode: "isolated", maxOutputBytes: 50 }),
+        Error,
+        "exceeds 50 bytes",
+      );
+    });
+  });
+
+  Deno.test("isolated plugins: workers exit after missing second plugin", async () => {
+    await assertWorkersExit(async (pkg) => {
+      await assertRejects(
+        () =>
+          loadPlugins({
+            title: "",
+            description: "",
+            author: "",
+            custom: { pluginSourcePolicy: { allowLocal: true } },
+            plugins: [pkg, pkg + ".missing"].map((packageName) => ({
+              package: packageName,
+              mode: "isolated",
+            })),
+          }),
+        Error,
+        "Failed to load isolated plugin",
+      );
+    });
+  });
+
+  Deno.test("isolated plugins: dev reload and preview release unused workers", async () => {
+    await assertWorkersExit(async (pkg, directory) => {
+      const config = join(directory, "config.yml");
+      Deno.writeTextFileSync(
+        config,
+        JSON.stringify({
+          title: "Test",
+          description: "",
+          author: "",
+          output: join(directory, "dist"),
+          contentDir: directory,
+          custom: { pluginSourcePolicy: { allowLocal: true } },
+          plugins: [{ package: pkg, mode: "isolated" }],
+        }),
+      );
+      const steno = new Steno(config, false);
+      await steno["runtimeLoadingPromise"];
+      await steno["loadRuntime"](true);
+      await assertRejects(() => steno.preview(), Error, "Preview output not found");
+    });
+  });
+
   Deno.test({
     name: "isolated plugins: execute hooks in a persistent subprocess",
     permissions: { read: true, write: true, run: true, env: true },

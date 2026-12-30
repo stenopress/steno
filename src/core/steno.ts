@@ -1,4 +1,4 @@
-import { disposeIsolatedPlugins } from "../plugins/isolated_plugin.ts";
+import { disposeIsolatedPlugins, scopePluginToBuild } from "../plugins/isolated_plugin.ts";
 import { isStenoPlugin } from "../plugins/plugins.ts";
 import type { Theme } from "../theme/theme.ts";
 import type { SiteConfig, StenoHooks, StenoPlugin } from "../types.ts";
@@ -24,6 +24,7 @@ export class Steno {
   private config!: SiteConfig;
   private theme?: Theme;
   private readonly autoBuildOnInit: boolean;
+  private cancellation = new AbortController();
   private plugins: StenoPlugin[] = [];
   private sitePlugins: StenoPlugin[] = [];
   private sitePluginsSignature: string | null = null;
@@ -96,6 +97,7 @@ export class Steno {
    * `dev()` next; `executeBuild` always passes its own `dev` explicitly.
    */
   private async loadRuntime(dev: boolean = Deno.args.includes("dev")): Promise<ResolvedProject> {
+    disposeIsolatedPlugins(this.plugins);
     const project = await resolveProject(this.configPath, undefined, this.buildState.pageCache);
     this.config = project.config;
     const diagnostics = new DiagnosticBag(
@@ -179,12 +181,18 @@ export class Steno {
       seenPluginNames.add(plugin.name);
     }
 
-    enforceDiagnostics(diagnostics, dev);
+    try {
+      enforceDiagnostics(diagnostics, dev);
+    } catch (error) {
+      disposeIsolatedPlugins(this.plugins);
+      throw error;
+    }
     return project;
   }
 
   /** Core execution method for triggering a site build orchestration. */
   private async executeBuild(dev: boolean, changedPaths?: string[]): Promise<void> {
+    const { signal } = this.cancellation;
     if (dev) {
       const pageCache = this.buildState.pageCache!;
       if (changedPaths === undefined) {
@@ -213,12 +221,14 @@ export class Steno {
     }
     const project = dev ? await this.loadRuntime(true) : await this.runtimeLoadingPromise;
 
+    const plugins = this.plugins;
     try {
+      signal.throwIfAborted();
       await buildSite({
         config: this.config,
         configPath: project.mode === "configured" ? this.configPath : undefined,
         theme: this.theme,
-        plugins: this.plugins,
+        plugins: plugins.map((plugin) => scopePluginToBuild(plugin, signal)),
         hooks: this.hooks,
         state: this.buildState,
         pages: project.pages,
@@ -227,7 +237,7 @@ export class Steno {
         environment: loadEnvironmentFiles(Deno.cwd(), dev ? "development" : "production"),
       });
     } finally {
-      disposeIsolatedPlugins(this.plugins);
+      disposeIsolatedPlugins(plugins);
     }
   }
 
@@ -238,11 +248,14 @@ export class Steno {
 
   /** Cancels active isolated-plugin work by terminating its worker processes. */
   public cancel(): void {
+    this.cancellation.abort(new Error("Build cancelled."));
+    this.cancellation = new AbortController();
     disposeIsolatedPlugins(this.plugins);
   }
 
   /** Starts the development server with live reload. */
   public async dev(): Promise<void> {
+    await this.initPromise;
     const project = await this.runtimeLoadingPromise;
     const contentDir = project.config.contentDir || "content";
     const outputDir = project.config.output || "dist";
@@ -273,7 +286,9 @@ export class Steno {
 
   /** Builds the site and serves the production output without file watching. */
   public async preview(port?: number): Promise<void> {
+    await this.initPromise;
     const project = await this.runtimeLoadingPromise;
+    disposeIsolatedPlugins(this.plugins);
     const outputDir = project.config.output ?? "dist";
 
     await startPreviewServer(outputDir, port);
