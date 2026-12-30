@@ -192,6 +192,55 @@ Steps.
     },
   });
 
+  Deno.test(
+    "zero-config: docs navigation uses page permalinks and the root index title",
+    async () => {
+      const root = Deno.makeTempDirSync();
+      try {
+        Deno.mkdirSync(join(root, "docs", "api"), { recursive: true });
+        Deno.writeTextFileSync(join(root, "docs", "index.md"), "# My Product\n");
+        Deno.writeTextFileSync(join(root, "docs", "api", "index.md"), "# API Reference\n");
+        Deno.writeTextFileSync(
+          join(root, "docs", "setup.md"),
+          "---\nsteno:\n  permalink: /start/\n---\n# Setup\n",
+        );
+        const project = await resolveProject(join(root, ".steno", "config.yml"), root);
+        const setup = project.config.navigation?.[0].children?.find(
+          (node) => node.title === "Setup",
+        );
+        assertEquals(setup?.url, "/start/");
+        assertEquals(project.config.title, "My Product");
+        await buildSite({ config: project.config, plugins: [], hooks: {}, pages: project.pages });
+        assertStringIncludes(
+          Deno.readTextFileSync(join(root, "dist", "start", "index.html")),
+          "Setup",
+        );
+      } finally {
+        Deno.removeSync(root, { recursive: true });
+      }
+    },
+  );
+
+  Deno.test("zero-config: empty docs falls back to root markdown", async () => {
+    const root = Deno.makeTempDirSync();
+    try {
+      Deno.mkdirSync(join(root, "docs"));
+      Deno.writeTextFileSync(join(root, "docs", "a.txt"), "asset");
+      Deno.writeTextFileSync(join(root, "README.md"), "# Root page\n");
+      const project = await resolveProject(join(root, ".steno", "config.yml"), root);
+      assertEquals(project.mode, "single-file");
+      assertEquals(project.config.title, "Root page");
+      assertEquals(project.pages?.[0].relPath, "README.md");
+      await buildSite({ config: project.config, plugins: [], hooks: {}, pages: project.pages });
+      assertStringIncludes(
+        Deno.readTextFileSync(join(root, "dist", "README", "index.html")),
+        "Root page",
+      );
+    } finally {
+      Deno.removeSync(root, { recursive: true });
+    }
+  });
+
   Deno.test({
     name: "configured project: derives title from index.md's frontmatter when config omits it",
     permissions: { read: true, write: true },

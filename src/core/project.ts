@@ -6,7 +6,6 @@ import {
   commonAncestorDir,
   humanizeSegment,
   inferPageTitle,
-  resolveMarkdownScanIgnorePaths,
   resolvePageRoute,
 } from "./path_utils.ts";
 import { fileExists as pathExists } from "../utils/fs.ts";
@@ -130,7 +129,7 @@ function buildZeroConfigSiteTitle(
 
   const indexPage = pages.find((page) => {
     const normalized = page.relPath.replace(/\\/g, "/");
-    return normalized === "index.md" || normalized.endsWith("/index.md");
+    return normalized === "index.md";
   });
 
   return indexPage?.title ?? pages[0]?.title ?? humanizeSegment(basename(contentDir));
@@ -138,15 +137,6 @@ function buildZeroConfigSiteTitle(
 
 function getZeroConfigTheme(mode: ZeroConfigDiscovery["mode"]): string {
   return mode === "single-file" ? "jsr:@steno/theme-minimal" : "jsr:@steno/theme-docs-minimal";
-}
-
-function stripReservedStenoNamespace(page: MarkdownPage): MarkdownPage {
-  const frontmatter = { ...page.frontmatter };
-  delete (frontmatter as Record<string, unknown>).steno;
-  return {
-    ...page,
-    frontmatter,
-  };
 }
 
 function extractStenoNamespaceConfig(
@@ -165,25 +155,20 @@ async function discoverZeroConfigProject(
   rootScan: RootScanResult,
   pageCache?: MarkdownPageCache,
 ): Promise<ZeroConfigDiscovery | null> {
-  const scanRootDir = rootScan.docsDir ?? rootDir;
-  const ignorePaths = resolveMarkdownScanIgnorePaths(
-    scanRootDir,
-    join(rootDir, "dist"),
-    join(scanRootDir, "public"),
-  ).concat(join(scanRootDir, "dist"));
-  const pages = await collectMarkdownPages(scanRootDir, {
-    ignorePaths,
-    pageCache,
-  });
-  if (!pages.length) return null;
-
+  const scan = (dir: string) =>
+    collectMarkdownPages(dir, {
+      ignorePaths: [join(rootDir, "dist"), join(dir, "public"), join(dir, "dist")],
+      pageCache,
+    });
   if (rootScan.docsDir) {
-    return {
-      mode: "docs",
-      contentDir: rootScan.docsDir,
-      pages,
-    };
+    const pages = await scan(rootScan.docsDir);
+    if (pages.length) {
+      return { mode: "docs", contentDir: rootScan.docsDir, pages };
+    }
   }
+
+  const pages = await scan(rootDir);
+  if (!pages.length) return null;
 
   if (pages.length === 1) {
     // contentDir reassigned to the file's own dir, so relPath must be
@@ -208,7 +193,7 @@ async function discoverZeroConfigProject(
 }
 
 function buildZeroConfigSiteConfig(discovery: ZeroConfigDiscovery, rootDir: string): SiteConfig {
-  const pages = discovery.pages.map(stripReservedStenoNamespace);
+  const pages = discovery.pages;
   const shortUrls = true;
   const navigation = buildNavigationTree(pages, shortUrls);
   const siteTitle = buildZeroConfigSiteTitle(discovery.mode, discovery.contentDir, pages);
