@@ -116,6 +116,137 @@ export async function trackLayoutRenders(steno: Steno, rendered: string[]): Prom
 // tests
 
 export function registerBuildTests(): void {
+  Deno.test("build: recovers malformed and incompatible caches", async () => {
+    const f = createFixture();
+    try {
+      f.writeConfig();
+      f.writePage("index.md", "Fresh page");
+      const cachePath = join(f.contentDir, ".steno", "build-cache.json");
+      for (const invalid of [
+        '{"version":',
+        JSON.stringify({ version: 999, signature: "", pages: [] }),
+      ]) {
+        Deno.writeTextFileSync(cachePath, invalid);
+        await new Steno(f.configPath, false).build();
+        assertStringIncludes(Deno.readTextFileSync(join(f.outputDir, "index.html")), "Fresh page");
+      }
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  Deno.test("build: refreshes HTML from an older renderer", async () => {
+    const f = createFixture();
+    try {
+      f.writeConfig();
+      f.writePage("index.md", "# [Readable](https://example.com)");
+      await new Steno(f.configPath, false).build();
+      const output = join(f.outputDir, "index.html");
+      const cachePath = join(f.contentDir, ".steno", "build-cache.json");
+      for (const field of ["rendererRevision", "stenoVersion"]) {
+        const cache = JSON.parse(Deno.readTextFileSync(cachePath));
+        const signature = JSON.parse(cache.signature);
+        delete signature[field];
+        cache.signature = JSON.stringify(signature);
+        Deno.writeTextFileSync(cachePath, JSON.stringify(cache));
+        Deno.writeTextFileSync(output, "stale renderer output");
+        await new Steno(f.configPath, false).build();
+        assertStringIncludes(Deno.readTextFileSync(output), "Readable");
+      }
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  Deno.test("build: deletes the last public asset and generated head link", async () => {
+    const f = createFixture();
+    try {
+      f.writeConfig("head:\n  - tag: meta\n    name: example\n    content: test\n");
+      f.writePage("index.md", "Hello");
+      f.writePage("public/custom.css", "body {}");
+      const steno = new Steno(f.configPath, false);
+      await steno.build();
+      assertStringIncludes(Deno.readTextFileSync(join(f.outputDir, "index.html")), "/custom.css");
+      Deno.removeSync(join(f.contentDir, "public"), { recursive: true });
+      await steno.build();
+      assertEquals(fileExists(join(f.outputDir, "custom.css")), false);
+      assertEquals(
+        Deno.readTextFileSync(join(f.outputDir, "index.html")).includes("/custom.css"),
+        false,
+      );
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  Deno.test("build: removes the last non-stylesheet public asset", async () => {
+    const f = createFixture();
+    try {
+      f.writeConfig();
+      f.writePage("index.md", "Hello");
+      f.writePage("public/asset.txt", "asset");
+      await new Steno(f.configPath, false).build();
+      Deno.removeSync(join(f.contentDir, "public", "asset.txt"));
+      await new Steno(f.configPath, false).build();
+      assertEquals(fileExists(join(f.outputDir, "asset.txt")), false);
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  Deno.test("build: preserves output when cache invalidation fails", async () => {
+    const f = createFixture();
+    const remove = Deno.remove;
+    try {
+      f.writeConfig();
+      f.writePage("index.md", "Version one");
+      await new Steno(f.configPath, false).build();
+      f.writePage("index.md", "Version two");
+      Deno.remove = ((path: string | URL, options?: Deno.RemoveOptions) => {
+        if (String(path).endsWith("build-cache.json"))
+          return Promise.reject(new Error("cannot invalidate cache"));
+        return remove(path, options);
+      }) as typeof Deno.remove;
+      await assertRejects(
+        () => new Steno(f.configPath, false).build(),
+        Error,
+        "cannot invalidate cache",
+      );
+      assertStringIncludes(Deno.readTextFileSync(join(f.outputDir, "index.html")), "Version one");
+    } finally {
+      Deno.remove = remove;
+      f.cleanup();
+    }
+  });
+
+  Deno.test("build: failed cache save cannot reuse output after a revert", async () => {
+    const f = createFixture();
+    const write = Deno.writeTextFile;
+    let cacheWriteFailed = false;
+    try {
+      f.writeConfig();
+      f.writePage("index.md", "Version one");
+      await new Steno(f.configPath, false).build();
+      f.writePage("index.md", "Version two");
+      Deno.writeTextFile = (...args: Parameters<typeof Deno.writeTextFile>) => {
+        if (String(args[0]).endsWith("build-cache.json")) {
+          cacheWriteFailed = true;
+          return Promise.reject(new Error("cache write failed"));
+        }
+        return write(...args);
+      };
+      await new Steno(f.configPath, false).build();
+      assertEquals(cacheWriteFailed, true);
+      assertStringIncludes(Deno.readTextFileSync(join(f.outputDir, "index.html")), "Version two");
+      Deno.writeTextFile = write;
+      f.writePage("index.md", "Version one");
+      await new Steno(f.configPath, false).build();
+      assertStringIncludes(Deno.readTextFileSync(join(f.outputDir, "index.html")), "Version one");
+    } finally {
+      Deno.writeTextFile = write;
+      f.cleanup();
+    }
+  });
   Deno.test({
     name: "build: preserves Tau error codes and recovery hints with page context",
     permissions: { read: true, write: true },
@@ -505,7 +636,7 @@ export function registerBuildTests(): void {
     permissions: { read: true, write: true },
     fn: async () => {
       const f = createFixture();
-      const themeDir = f.writeTheme({ layout: `<html><body>{@html content}</body></html>` });
+      const themeDir = f.writeTheme();
       f.writeConfig(`theme: "${themeDir}"\n`);
       f.writePage("index.md", `---\ntitle: "Home"\nlayout: layout\n---\nHome.`);
       f.writePage("about.md", `---\ntitle: "About"\nlayout: layout\n---\nAbout.`);
@@ -542,7 +673,7 @@ export function registerBuildTests(): void {
     permissions: { read: true, write: true },
     fn: async () => {
       const f = createFixture();
-      const themeDir = f.writeTheme({ layout: `<html><body>{@html content}</body></html>` });
+      const themeDir = f.writeTheme();
       f.writeConfig(`theme: "${themeDir}"\n`);
       f.writePage("index.md", `---\ntitle: "Home"\nlayout: layout\n---\nHome.`);
       f.writePage("about.md", `---\ntitle: "About"\nlayout: layout\n---\nAbout.`);

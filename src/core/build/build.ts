@@ -161,7 +161,7 @@ export async function buildSite({
     enforceDiagnostics(diagnostics, dev);
     const globalVars = resolveConfigGlobals(config);
     const publicEnv = getPublicEnvVars(environment);
-    const siteHead = config.head ? validateHeadTags(config.head) : [];
+    const siteHead = config.head ? [...validateHeadTags(config.head)] : [];
     const shortUrls = resolveShortUrls(config);
     const cachePath = resolveCachePath(contentDir);
     const publicFiles = publicDirPath ? await collectFilesRecursively(publicDirPath) : [];
@@ -190,6 +190,7 @@ export async function buildSite({
       plugins,
       publicEnv,
       opaqueInputs,
+      publicFiles,
     );
     const previousPages = new Map<string, BuildStateEntry>();
 
@@ -198,7 +199,12 @@ export async function buildSite({
       if (state?.signature === buildSignature) {
         for (const [k, v] of state.pages) previousPages.set(k, v);
       } else {
-        const diskCache = await loadPersistentBuildCache(cachePath);
+        let diskCache;
+        try {
+          diskCache = await loadPersistentBuildCache(cachePath);
+        } catch (error) {
+          console.warn(`Failed to load build cache; rebuilding: ${errorMessage(error)}`);
+        }
         if (diskCache?.signature === buildSignature) {
           for (const [k, v] of toBuildStatePageMap(diskCache.pages)) {
             previousPages.set(k, v);
@@ -543,6 +549,11 @@ export async function buildSite({
     }
     await hooks.afterBuild?.(stagedConfig);
 
+    try {
+      await Deno.remove(cachePath);
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
     commitOutputTransaction(transaction);
     committed = true;
 
