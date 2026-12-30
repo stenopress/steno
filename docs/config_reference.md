@@ -97,8 +97,11 @@ require `tag: link`, `rel`, and `href`. Script entries use `tag: script` with `s
 `referrerPolicy`.
 
 Pages can add or replace entries through `steno.head` frontmatter. Each page entry replaces the
-next matching site entry in order, or is appended when no match remains. For example, two
-`og:image` entries on one page keep both images even if the site has one default image. Identity
+next matching site entry in order, or is appended when no match remains. For example, two unkeyed
+`og:image` entries on one page keep both images even if the site has one default image. Singleton
+identities (`charset`, `rel: canonical`, and entries with an explicit `key`) are deduplicated
+last-wins across both inherited site entries and page entries, keeping only the final entry at
+the last inherited slot (or appended if none was inherited) while preserving repeatable tag order. Identity
 is, in priority order: an explicit `key` if either entry sets one; for a meta tag, its `name`,
 `property`, or `httpEquiv` value lowercased (a `charset` meta is always its own single identity);
 for a link tag, `rel: canonical` is always one shared identity regardless of `href`, while any other

@@ -14,6 +14,7 @@
     "jsr:@std/fmt@0.223": "0.223.0",
     "jsr:@std/fs@0.223": "0.223.0",
     "jsr:@std/fs@1": "1.0.24",
+    "jsr:@std/html@1.0.7": "1.0.7",
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "jsr:@std/internal@^1.0.14": "1.0.14",
     "jsr:@std/io@0.223": "0.223.0",
@@ -108,6 +109,9 @@
         "jsr:@std/internal@^1.0.14",
         "jsr:@std/path@^1.1.5"
       ]
+    },
+    "@std/html@1.0.7": {
+      "integrity": "175c818905a6e75743c69c251395e273d82698e58cfe7dd76268d70e28b8d8fe"
     },
     "@std/internal@1.0.14": {
       "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
@@ -684,6 +688,7 @@
     "dependencies": [
       "jsr:@deno/emit@0.46.0",
       "jsr:@std/assert@1.0.19",
+      "jsr:@std/html@1.0.7",
       "jsr:@std/media-types@1.1.0",
       "jsr:@std/path@1.1.6",
       "jsr:@std/toml@1.0.11",
@@ -697,6 +702,7 @@
         "dependencies": [
           "jsr:@deno/emit@0.46.0",
           "jsr:@std/assert@1.0.19",
+          "jsr:@std/html@1.0.7",
           "jsr:@std/path@1.1.6",
           "jsr:@std/toml@1.0.11",
           "jsr:@std/yaml@1.2.0",

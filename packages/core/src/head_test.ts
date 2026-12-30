@@ -56,6 +56,91 @@ export function registerHeadTests(): void {
     assertEquals(mergeHeadTags(defaults, images), [images[0], title, images[1]]);
   });
 
+  Deno.test("head: singleton page tags use last-wins uniqueness", () => {
+    assertEquals(
+      mergeHeadTags(
+        [{ tag: "link", rel: "canonical", href: "https://site.example/" }],
+        [
+          { tag: "link", rel: "canonical", href: "https://a.example/" },
+          { tag: "link", rel: "canonical", href: "https://b.example/" },
+        ],
+      ),
+      [{ tag: "link", rel: "canonical", href: "https://b.example/" }],
+    );
+    assertEquals(mergeHeadTags([], [{ charset: "utf-8" }, { charset: "iso-8859-1" }]), [
+      { charset: "iso-8859-1" },
+    ]);
+    assertEquals(
+      mergeHeadTags([{ charset: "utf-8" }], [{ charset: "utf-8" }, { charset: "iso-8859-1" }]),
+      [{ charset: "iso-8859-1" }],
+    );
+    assertEquals(
+      mergeHeadTags(
+        [{ key: "analytics", tag: "script", content: "site()" }],
+        [
+          { key: "analytics", tag: "script", content: "a()" },
+          { key: "analytics", tag: "script", content: "b()" },
+        ],
+      ),
+      [{ key: "analytics", tag: "script", content: "b()" }],
+    );
+    assertEquals(
+      mergeHeadTags(
+        [],
+        [
+          { key: "hero", property: "og:image", content: "first.jpg" },
+          { key: "hero", property: "og:image", content: "second.jpg" },
+        ],
+      ),
+      [{ key: "hero", property: "og:image", content: "second.jpg" }],
+    );
+  });
+
+  Deno.test(
+    "head: duplicate inherited singletons collapse last-wins and preserve repeatable order",
+    () => {
+      const img1 = { property: "og:image", content: "site-1.jpg" };
+      const img2 = { property: "og:image", content: "site-2.jpg" };
+      const c1 = { tag: "link" as const, rel: "canonical", href: "https://s1.example/" };
+      const c2 = { tag: "link" as const, rel: "canonical", href: "https://s2.example/" };
+      const cp = { tag: "link" as const, rel: "canonical", href: "https://page.example/" };
+      assertEquals(mergeHeadTags([c1, img1, c2, img2], []), [img1, c2, img2]);
+      assertEquals(
+        mergeHeadTags(
+          [c1, img1, c2, img2],
+          [
+            cp,
+            { property: "og:image", content: "page-1.jpg" },
+            { property: "og:image", content: "page-2.jpg" },
+          ],
+        ),
+        [
+          { property: "og:image", content: "page-1.jpg" },
+          cp,
+          { property: "og:image", content: "page-2.jpg" },
+        ],
+      );
+      assertEquals(mergeHeadTags([{ charset: "iso-8859-1" }, img1, { charset: "utf-8" }], []), [
+        img1,
+        { charset: "utf-8" },
+      ]);
+      assertEquals(
+        mergeHeadTags(
+          [
+            { key: "analytics", tag: "script", content: "old()" },
+            img1,
+            { key: "analytics", tag: "script", content: "new()" },
+          ],
+          [
+            { key: "analytics", tag: "script", content: "page-1()" },
+            { key: "analytics", tag: "script", content: "page-2()" },
+          ],
+        ),
+        [img1, { key: "analytics", tag: "script", content: "page-2()" }],
+      );
+    },
+  );
+
   Deno.test("head: dollar sequences in attributes and scripts stay literal", () => {
     const tags = validateHeadTags([
       { name: "description", content: "Save $$5 with $& now" },

@@ -108,6 +108,15 @@ Deno.test("layouts: inferred titles are plain text escaped once by Tau", async (
     await theme.renderLayout("layout", "", { title }),
     "<title>Build &lt;A&gt; &amp; B</title>",
   );
+  const entityTitle = inferPageTitle({
+    relPath: "article.md",
+    frontmatter: {},
+    body: "# Fish &amp; caf&eacute; &Alpha; &NotEqualTilde; &#38; &#x26; &unknown; `a &amp; b` \\&amp;",
+  });
+  assertEquals(
+    await theme.renderLayout("layout", "", { title: entityTitle }),
+    "<title>Fish &amp; café Α ≂̸ &amp; &amp; &amp;unknown; a &amp;amp; b &amp;amp;</title>",
+  );
 });
 
 Deno.test("Markdown filters belong to Core without modifying standalone Tau", async () => {

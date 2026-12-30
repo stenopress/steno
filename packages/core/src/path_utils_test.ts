@@ -20,6 +20,41 @@ export function registerPathUtilsTests(): void {
     assertEquals(inferPageTitle({ ...page("post.md", { title: "Explicit" }), body }), "Explicit");
   });
 
+  Deno.test("titles: decode HTML entities in text tokens only", () => {
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# Fish &amp; Chips" }),
+      "Fish & Chips",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# Fish &#38; &#x26; Chips" }),
+      "Fish & & Chips",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# Rock &rsquo;n&rsquo; Roll" }),
+      "Rock \u2019n\u2019 Roll",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# caf&eacute; &Alpha; &NotEqualTilde;" }),
+      "café Α ≂̸",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# A &quot;quoted&quot; &lt;tag&gt;" }),
+      'A "quoted" <tag>',
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# Use `a &amp; b` and `<code>`" }),
+      "Use a &amp; b and <code>",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# \\&amp; literal and \\*stars\\*" }),
+      "&amp; literal and *stars*",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# A &amp;amp; B and &unknown; &#99999999;" }),
+      "A &amp; B and &unknown; &#99999999;",
+    );
+  });
+
   Deno.test("titles: capitalize words without splitting accents or contractions", () => {
     assertEquals(inferPageTitle(page("résumé-élan.md")), "Résumé Élan");
     assertEquals(inferPageTitle(page("what's-new.md")), "What's New");
