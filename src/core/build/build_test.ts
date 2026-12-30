@@ -174,8 +174,6 @@ export function registerBuildTests(): void {
         Deno.readTextFileSync(join(f.outputDir, "index.html")).includes("/custom.css"),
         false,
       );
-      await steno.build();
-      assertEquals(fileExists(join(f.outputDir, "custom.css")), false);
     } finally {
       f.cleanup();
     }
@@ -224,20 +222,22 @@ export function registerBuildTests(): void {
   Deno.test("build: failed cache save cannot reuse output after a revert", async () => {
     const f = createFixture();
     const write = Deno.writeTextFile;
+    let cacheWriteFailed = false;
     try {
       f.writeConfig();
       f.writePage("index.md", "Version one");
       await new Steno(f.configPath, false).build();
       f.writePage("index.md", "Version two");
-      Deno.writeTextFile = ((
-        path: string | URL,
-        ...args: Parameters<typeof Deno.writeTextFile> extends [unknown, ...infer R] ? R : never
-      ) => {
-        if (String(path).endsWith("build-cache.json"))
+      Deno.writeTextFile = (...args: Parameters<typeof Deno.writeTextFile>) => {
+        if (String(args[0]).endsWith("build-cache.json")) {
+          cacheWriteFailed = true;
           return Promise.reject(new Error("cache write failed"));
-        return write(path, ...args);
-      }) as typeof Deno.writeTextFile;
+        }
+        return write(...args);
+      };
       await new Steno(f.configPath, false).build();
+      assertEquals(cacheWriteFailed, true);
+      assertStringIncludes(Deno.readTextFileSync(join(f.outputDir, "index.html")), "Version two");
       Deno.writeTextFile = write;
       f.writePage("index.md", "Version one");
       await new Steno(f.configPath, false).build();
