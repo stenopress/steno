@@ -18,7 +18,7 @@ export type ThemeRenderDependency = (
   source: string | undefined,
 ) => void;
 
-/** Product-owned locations for themes resolved by directory loaders. */
+/** Bundled theme module specifiers mapped to their directory locations. */
 export type BundledThemeSources = Readonly<Record<string, URL>>;
 
 /** Returns a filesystem path for a product-supplied local theme URL. */
@@ -187,7 +187,7 @@ export class Theme {
    *
    * @param dir - The path to the theme directory.
    * @param userConfig - Optional overrides for the theme configuration.
-   * @param bundledThemes - Product-owned directory locations for named base themes.
+   * @param bundledThemes - Named base themes with local directory overrides.
    * @returns A new {@link Theme} instance.
    */
   public static async loadFromDirectory(
@@ -258,8 +258,7 @@ export class Theme {
       return { theme: own, layoutPaths, componentPaths };
     }
 
-    const baseDir = Theme.resolveExtendsDir(dir, metadata.extends, bundledThemes);
-    const base = await Theme.loadDirectoryChain(baseDir, seen, bundledThemes);
+    const base = await Theme.loadBaseTheme(dir, metadata.extends, seen, bundledThemes);
     return {
       theme: mergeTheme(base.theme, own),
       layoutPaths: { ...base.layoutPaths, ...layoutPaths },
@@ -267,35 +266,39 @@ export class Theme {
     };
   }
 
-  /**
-   * Resolves a `theme.yaml` `extends` value to a directory to load. Accepts
-   * product-supplied bundled specifiers or a local path. Relative paths
-   * resolve against `dir` (the extending theme's own directory), not the
-   * current working directory, so a theme keeps working regardless of where
-   * `steno build` runs from. Unlike top-level `theme:`, arbitrary `jsr:`,
-   * `npm:`, or `https:` module specifiers aren't supported here - a
-   * directory theme's `extends` always resolves to another `theme.yaml`
-   * directory, never an importable `StenoTheme` module.
-   */
-  private static resolveExtendsDir(
+  /** Prefers a bundled directory to keep source checkouts working offline. */
+  private static async loadBaseTheme(
     dir: string,
     specifier: string,
+    seen: Set<string>,
     bundledThemes: BundledThemeSources,
-  ): string {
+  ): Promise<LoadedDirectoryTheme> {
     const bundledSource = bundledThemes[specifier];
     if (bundledSource) {
       const localPath = bundledThemeLocalPath(bundledSource);
-      if (!localPath) {
-        throw new Error(
-          `Theme extends "${specifier}", but its bundled copy isn't available on disk in this environment.`,
-        );
+      if (localPath) {
+        const stat = await Deno.stat(localPath).catch((error) => {
+          if (!(error instanceof Deno.errors.NotFound)) throw error;
+        });
+        if (stat?.isDirectory) return Theme.loadDirectoryChain(localPath, seen, bundledThemes);
       }
-      return localPath;
+
+      const module = await import(specifier);
+      return {
+        theme: (module.default || module) as StenoTheme,
+        layoutPaths: {},
+        componentPaths: {},
+      };
     }
 
-    if (specifier.startsWith("file://")) return fromFileUrl(new URL(specifier));
-    if (isAbsolute(specifier)) return specifier;
-    if (specifier.startsWith(".")) return resolve(dir, specifier);
+    if (specifier.startsWith("file://") || isAbsolute(specifier) || specifier.startsWith(".")) {
+      const baseDir = specifier.startsWith("file://")
+        ? fromFileUrl(new URL(specifier))
+        : isAbsolute(specifier)
+          ? specifier
+          : resolve(dir, specifier);
+      return Theme.loadDirectoryChain(baseDir, seen, bundledThemes);
+    }
 
     const bundledNames = Object.keys(bundledThemes);
     const available = bundledNames.length > 0 ? ` (${bundledNames.join(", ")})` : "";

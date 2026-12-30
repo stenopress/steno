@@ -97,6 +97,7 @@ export async function loadTheme(
       return bundledTheme;
     }
 
+    let themeModule: { default?: StenoTheme };
     if (isLocalThemePath(themeName)) {
       const themeDir = resolveLocalThemeDir(themeName);
 
@@ -113,9 +114,7 @@ export async function loadTheme(
         return await Theme.loadFromDirectory(themeDir, themeConfig);
       }
 
-      let resolvedPath = themeName.startsWith("file://")
-        ? themeName
-        : toFileUrl(isAbsolute(themeName) ? themeName : join(Deno.cwd(), themeName)).href;
+      let resolvedPath = themeName.startsWith("file://") ? themeName : toFileUrl(themeDir).href;
 
       let stat: Deno.FileInfo | undefined;
       try {
@@ -153,14 +152,11 @@ export async function loadTheme(
         }
       }
 
-      const themeModule = (await importFresh(resolvedPath)) as {
-        default?: StenoTheme;
-      };
-      const themeData = (themeModule.default || themeModule) as StenoTheme;
-      return new Theme(themeData, themeConfig);
+      themeModule = (await importFresh(resolvedPath)) as typeof themeModule;
+    } else {
+      themeModule = await import(themeName);
     }
 
-    const themeModule = await import(themeName);
     const themeData = (themeModule.default || themeModule) as StenoTheme;
     return new Theme(themeData, themeConfig);
   } catch (error) {

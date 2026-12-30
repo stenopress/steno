@@ -117,17 +117,19 @@ async function materializeInstalledCopy(files: string[]): Promise<string> {
       await Deno.copyFile(file, dest);
     }
   }
+  const configPath = join(installRoot, "steno", "deno.json");
+  const config = JSON.parse(await Deno.readTextFile(configPath));
+  // Resolve the fallback from the extracted theme package without requiring a JSR release.
+  config.imports["jsr:@steno/theme-minimal"] = "../theme-minimal/mod.ts";
   if (useRegistry) {
-    const configPath = join(installRoot, "steno", "deno.json");
-    const config = JSON.parse(await Deno.readTextFile(configPath));
     delete config.links;
     delete config.workspace;
     config.minimumDependencyAge = {
       age: "P1D",
       exclude: ["jsr:@steno/core", "jsr:@steno/tau"],
     };
-    await Deno.writeTextFile(configPath, JSON.stringify(config));
   }
+  await Deno.writeTextFile(configPath, JSON.stringify(config));
   return join(installRoot, "steno");
 }
 
@@ -328,6 +330,33 @@ for (const theme of themePackageNames) {
     },
   });
 }
+
+Deno.test({
+  name: "installed product: a directory theme inherits a bundled theme module",
+  permissions: { env: true, read: true, run: true, write: true },
+  fn: async () => {
+    const installDir = await installedCopy();
+    const site = await createFixture({ theme: "./theme" });
+    try {
+      await Deno.mkdir(join(site, "theme"));
+      await Deno.writeTextFile(
+        join(site, "theme", "theme.yaml"),
+        "name: Custom Minimal\nextends: jsr:@steno/theme-minimal\ndefaultConfig:\n  accent: '#123456'\n",
+      );
+      await runCli(installDir, site, ["build", "--config", "content/.steno/config.yml"]);
+
+      const html = await Deno.readTextFile(join(site, "dist", "index.html"));
+      assertStringIncludes(html, "Installed build works");
+      assertStringIncludes(html, 'class="site-header"');
+      assertStringIncludes(html, "--accent: #123456");
+      const stylesheet = html.match(/href="\/assets\/(style\.[a-f0-9]+\.css)"/)?.[1];
+      assert(stylesheet, "inherited layout should reference the copied stylesheet");
+      assert((await Deno.stat(join(site, "dist", "assets", stylesheet))).isFile);
+    } finally {
+      await removeDir(site);
+    }
+  },
+});
 
 if (registryConsumer) {
   Deno.test({
