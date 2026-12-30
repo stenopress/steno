@@ -1,3 +1,4 @@
+import denoConfig from "../../../deno.json" with { type: "json" };
 import type { StenoHooks, StenoPlugin } from "../../types.ts";
 import type { Theme } from "../../theme/theme.ts";
 import type { SiteConfig } from "../../types.ts";
@@ -52,6 +53,7 @@ export function createBuildSignature(
   plugins: StenoPlugin[] = [],
   publicEnv?: Record<string, string>,
   opaqueInputs = false,
+  publicFiles: string[] = [],
 ): string {
   const themeSignature = theme?.getBuildSignatureData();
   const pluginSignature = plugins.map((plugin) => {
@@ -72,6 +74,9 @@ export function createBuildSignature(
 
   return JSON.stringify({
     opaqueInputs,
+    stenoVersion: denoConfig.version,
+    rendererRevision: 1,
+    publicFiles: [...publicFiles].sort(),
     config,
     // Cached output from the previous minifier may have lost Unicode spaces.
     minifiedHtmlRevision: resolveMinifyHtml(config) ? 1 : undefined,
