@@ -1,5 +1,6 @@
+import namedEntities from "@std/html/named-entity-list.json" with { type: "json" };
 import { basename, dirname, join } from "@std/path";
-import { marked } from "marked";
+import { marked, type Token } from "marked";
 import { isPathInsideOrEqual } from "./fs.ts";
 
 export { isPathInsideOrEqual } from "./fs.ts";
@@ -29,7 +30,40 @@ export function humanizeSegment(input: string): string {
     .replace(/\s+/g, " ")
     .trim();
 
-  return value ? value.replace(/\b\w/g, (char) => char.toUpperCase()) : "Untitled";
+  return value ? value.replace(/(^|\s)\p{L}/gu, (start) => start.toUpperCase()) : "Untitled";
+}
+
+const NAMED_ENTITIES: Readonly<Record<string, string>> = namedEntities;
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z][a-z0-9]*);/gi, (match, entity: string) => {
+    if (entity[0] === "#") {
+      const isHex = entity[1] === "x" || entity[1] === "X";
+      const codePoint = Number.parseInt(entity.slice(isHex ? 2 : 1), isHex ? 16 : 10);
+      if (
+        !Number.isInteger(codePoint) ||
+        codePoint <= 0 ||
+        codePoint > 0x10ffff ||
+        (codePoint >= 0xd800 && codePoint <= 0xdfff)
+      ) {
+        return match;
+      }
+      return String.fromCodePoint(codePoint);
+    }
+    return Object.hasOwn(NAMED_ENTITIES, match) ? NAMED_ENTITIES[match] : match;
+  });
+}
+
+function headingText(tokens: Token[]): string {
+  return tokens
+    .map((token) => {
+      if (token.type === "html") return "";
+      if (token.type === "br") return " ";
+      if ("tokens" in token && token.tokens) return headingText(token.tokens);
+      if (token.type === "text") return decodeHtmlEntities(token.text);
+      return "text" in token ? token.text : "";
+    })
+    .join("");
 }
 
 /** Infers a title from frontmatter, the first level-one heading, or the source path. */
@@ -40,13 +74,9 @@ export function inferPageTitle(page: RoutablePage): string {
   }
 
   for (const token of marked.lexer(page.body)) {
-    if (
-      token.type === "heading" &&
-      token.depth === 1 &&
-      typeof token.text === "string" &&
-      token.text.trim()
-    ) {
-      return token.text.trim();
+    if (token.type === "heading" && token.depth === 1 && token.tokens) {
+      const title = headingText(token.tokens).trim();
+      if (title) return title;
     }
   }
 

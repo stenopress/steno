@@ -4,6 +4,7 @@ import {
   buildCollections,
   createPageContext,
   filters,
+  inferPageTitle,
   parseFrontmatter,
   render,
   renderMarkdown,
@@ -77,6 +78,46 @@ Deno.test(
     assertEquals(prepared.context.steno, undefined);
   },
 );
+
+Deno.test("layouts: the rendered body takes precedence over a content field", async () => {
+  const theme = new Theme({
+    name: "article",
+    version: "1",
+    layouts: { layout: "<main>{@html content}</main>" },
+  });
+  const { frontmatter, body } = parseFrontmatter("---\ncontent: My blurb\n---\nBODY");
+  const content = await renderMarkdown(body, []);
+  assertEquals(
+    await theme.renderLayout("layout", content, frontmatter),
+    "<main><p>BODY</p>\n</main>",
+  );
+});
+
+Deno.test("layouts: inferred titles are plain text escaped once by Tau", async () => {
+  const theme = new Theme({
+    name: "article",
+    version: "1",
+    layouts: { layout: "<title>{title}</title>" },
+  });
+  const title = inferPageTitle({
+    relPath: "article.md",
+    frontmatter: {},
+    body: "# **Build** `<A>` & [B](link)",
+  });
+  assertEquals(
+    await theme.renderLayout("layout", "", { title }),
+    "<title>Build &lt;A&gt; &amp; B</title>",
+  );
+  const entityTitle = inferPageTitle({
+    relPath: "article.md",
+    frontmatter: {},
+    body: "# Fish &amp; caf&eacute; &Alpha; &NotEqualTilde; &#38; &#x26; &unknown; `a &amp; b` \\&amp;",
+  });
+  assertEquals(
+    await theme.renderLayout("layout", "", { title: entityTitle }),
+    "<title>Fish &amp; café Α ≂̸ &amp; &amp; &amp;unknown; a &amp;amp; b &amp;amp;</title>",
+  );
+});
 
 Deno.test("Markdown filters belong to Core without modifying standalone Tau", async () => {
   assertEquals(Object.hasOwn(tauFilters, "markdown_inline"), false);

@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import type { MarkdownPage } from "./collections.ts";
-import { resolvePageOutputPath, resolvePageRoute } from "./path_utils.ts";
+import { inferPageTitle, resolvePageOutputPath, resolvePageRoute } from "./path_utils.ts";
 
 function page(relPath: string, frontmatter: Record<string, unknown> = {}): MarkdownPage {
   return {
@@ -14,6 +14,53 @@ function page(relPath: string, frontmatter: Record<string, unknown> = {}): Markd
 }
 
 export function registerPathUtilsTests(): void {
+  Deno.test("titles: read inline heading text without Markdown syntax", () => {
+    const body = "# **Bold** [a *link*](url) and `<code>` & <em>more</em>";
+    assertEquals(inferPageTitle({ ...page("post.md"), body }), "Bold a link and <code> & more");
+    assertEquals(inferPageTitle({ ...page("post.md", { title: "Explicit" }), body }), "Explicit");
+  });
+
+  Deno.test("titles: decode HTML entities in text tokens only", () => {
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# Fish &amp; Chips" }),
+      "Fish & Chips",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# Fish &#38; &#x26; Chips" }),
+      "Fish & & Chips",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# Rock &rsquo;n&rsquo; Roll" }),
+      "Rock \u2019n\u2019 Roll",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# caf&eacute; &Alpha; &NotEqualTilde;" }),
+      "café Α ≂̸",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# A &quot;quoted&quot; &lt;tag&gt;" }),
+      'A "quoted" <tag>',
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# Use `a &amp; b` and `<code>`" }),
+      "Use a &amp; b and <code>",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# \\&amp; literal and \\*stars\\*" }),
+      "&amp; literal and *stars*",
+    );
+    assertEquals(
+      inferPageTitle({ ...page("post.md"), body: "# A &amp;amp; B and &unknown; &#99999999;" }),
+      "A &amp; B and &unknown; &#99999999;",
+    );
+  });
+
+  Deno.test("titles: capitalize words without splitting accents or contractions", () => {
+    assertEquals(inferPageTitle(page("résumé-élan.md")), "Résumé Élan");
+    assertEquals(inferPageTitle(page("what's-new.md")), "What's New");
+    assertEquals(inferPageTitle(page("l’été/index.md")), "L’été");
+  });
+
   Deno.test("routes: preserve existing short and HTML route behavior", () => {
     assertEquals(resolvePageRoute(page("index.md"), true), {
       url: "/",

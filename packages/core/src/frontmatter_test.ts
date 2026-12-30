@@ -20,6 +20,19 @@ export function registerFrontmatterTests(): void {
     assertEquals(parsed.body.trim(), "Body text");
   });
 
+  Deno.test("frontmatter: adjacent YAML and TOML fences leave only the body", () => {
+    for (const delimiter of ["---", "+++"]) {
+      for (const newline of ["\n", "\r\n"]) {
+        const body = ["", "", "# E", "", "---", "", "End"].join(newline);
+        const fences = delimiter + newline + delimiter;
+        assertEquals(parseFrontmatter(fences + body), { frontmatter: {}, body });
+        assertEquals(parseFrontmatter(fences), { frontmatter: {}, body: "" });
+      }
+    }
+    const body = "---\n---not-a-closing-fence";
+    assertEquals(parseFrontmatter(body), { frontmatter: {}, body });
+  });
+
   Deno.test("frontmatter: returns empty frontmatter when missing", () => {
     const parsed = parseFrontmatter("Just markdown body");
 
