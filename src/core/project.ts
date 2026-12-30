@@ -6,7 +6,6 @@ import {
   commonAncestorDir,
   humanizeSegment,
   inferPageTitle,
-  resolveMarkdownScanIgnorePaths,
   resolvePageRoute,
 } from "./path_utils.ts";
 import { fileExists as pathExists } from "../utils/fs.ts";
@@ -130,7 +129,7 @@ function buildZeroConfigSiteTitle(
 
   const indexPage = pages.find((page) => {
     const normalized = page.relPath.replace(/\\/g, "/");
-    return normalized === "index.md" || normalized.endsWith("/index.md");
+    return normalized === "index.md";
   });
 
   return indexPage?.title ?? pages[0]?.title ?? humanizeSegment(basename(contentDir));
@@ -138,15 +137,6 @@ function buildZeroConfigSiteTitle(
 
 function getZeroConfigTheme(mode: ZeroConfigDiscovery["mode"]): string {
   return mode === "single-file" ? "jsr:@steno/theme-minimal" : "jsr:@steno/theme-docs-minimal";
-}
-
-function stripReservedStenoNamespace(page: MarkdownPage): MarkdownPage {
-  const frontmatter = { ...page.frontmatter };
-  delete (frontmatter as Record<string, unknown>).steno;
-  return {
-    ...page,
-    frontmatter,
-  };
 }
 
 function extractStenoNamespaceConfig(
@@ -165,25 +155,20 @@ async function discoverZeroConfigProject(
   rootScan: RootScanResult,
   pageCache?: MarkdownPageCache,
 ): Promise<ZeroConfigDiscovery | null> {
-  const scanRootDir = rootScan.docsDir ?? rootDir;
-  const ignorePaths = resolveMarkdownScanIgnorePaths(
-    scanRootDir,
-    join(rootDir, "dist"),
-    join(scanRootDir, "public"),
-  ).concat(join(scanRootDir, "dist"));
-  const pages = await collectMarkdownPages(scanRootDir, {
-    ignorePaths,
-    pageCache,
-  });
-  if (!pages.length) return null;
-
+  const scan = (dir: string, extraIgnorePaths: string[] = []) =>
+    collectMarkdownPages(dir, {
+      ignorePaths: [join(dir, "public"), join(dir, "dist"), ...extraIgnorePaths],
+      pageCache,
+    });
   if (rootScan.docsDir) {
-    return {
-      mode: "docs",
-      contentDir: rootScan.docsDir,
-      pages,
-    };
+    const pages = await scan(rootScan.docsDir);
+    if (pages.length) {
+      return { mode: "docs", contentDir: rootScan.docsDir, pages };
+    }
   }
+
+  const pages = await scan(rootDir, rootScan.docsDir ? [rootScan.docsDir] : []);
+  if (!pages.length) return null;
 
   if (pages.length === 1) {
     // contentDir reassigned to the file's own dir, so relPath must be
@@ -208,55 +193,39 @@ async function discoverZeroConfigProject(
 }
 
 function buildZeroConfigSiteConfig(discovery: ZeroConfigDiscovery, rootDir: string): SiteConfig {
-  const pages = discovery.pages.map(stripReservedStenoNamespace);
-  const shortUrls = true;
-  const navigation = buildNavigationTree(pages, shortUrls);
-  const siteTitle = buildZeroConfigSiteTitle(discovery.mode, discovery.contentDir, pages);
-  const theme = getZeroConfigTheme(discovery.mode);
-
-  if (discovery.mode === "single-file") {
-    const stenoConfig = extractStenoNamespaceConfig(discovery.pages[0]?.frontmatter ?? {});
-
-    return {
-      title:
-        typeof stenoConfig.title === "string" && stenoConfig.title.trim()
-          ? stenoConfig.title.trim()
-          : siteTitle,
-      description: typeof stenoConfig.description === "string" ? stenoConfig.description : "",
-      author: typeof stenoConfig.author === "string" ? stenoConfig.author : "",
-      contentDir: discovery.contentDir,
-      output:
-        typeof stenoConfig.output === "string" && stenoConfig.output.trim()
-          ? isAbsolute(stenoConfig.output.trim())
-            ? stenoConfig.output.trim()
-            : join(rootDir, stenoConfig.output.trim())
-          : join(rootDir, "dist"),
-      navigation: buildNavigationTree(pages, stenoConfig.shortUrls !== false),
-      shortUrls: stenoConfig.shortUrls !== false,
-      theme:
-        typeof stenoConfig.theme === "string" && stenoConfig.theme.trim()
-          ? stenoConfig.theme.trim()
-          : theme,
-      themeConfig:
-        stenoConfig.themeConfig &&
-        typeof stenoConfig.themeConfig === "object" &&
-        stenoConfig.themeConfig !== null &&
-        !Array.isArray(stenoConfig.themeConfig)
-          ? (stenoConfig.themeConfig as Record<string, unknown>)
-          : {},
-    };
-  }
+  const stenoConfig =
+    discovery.mode === "single-file"
+      ? extractStenoNamespaceConfig(discovery.pages[0]?.frontmatter ?? {})
+      : {};
+  const siteTitle = buildZeroConfigSiteTitle(discovery.mode, discovery.contentDir, discovery.pages);
+  const shortUrls = stenoConfig.shortUrls !== false;
 
   return {
-    title: siteTitle,
-    description: "",
-    author: "",
+    title:
+      typeof stenoConfig.title === "string" && stenoConfig.title.trim()
+        ? stenoConfig.title.trim()
+        : siteTitle,
+    description: typeof stenoConfig.description === "string" ? stenoConfig.description : "",
+    author: typeof stenoConfig.author === "string" ? stenoConfig.author : "",
     contentDir: discovery.contentDir,
-    output: join(rootDir, "dist"),
-    navigation,
-    shortUrls: true,
-    theme,
-    themeConfig: {},
+    output:
+      typeof stenoConfig.output === "string" && stenoConfig.output.trim()
+        ? isAbsolute(stenoConfig.output.trim())
+          ? stenoConfig.output.trim()
+          : join(rootDir, stenoConfig.output.trim())
+        : join(rootDir, "dist"),
+    navigation: buildNavigationTree(discovery.pages, shortUrls),
+    shortUrls,
+    theme:
+      typeof stenoConfig.theme === "string" && stenoConfig.theme.trim()
+        ? stenoConfig.theme.trim()
+        : getZeroConfigTheme(discovery.mode),
+    themeConfig:
+      stenoConfig.themeConfig &&
+      typeof stenoConfig.themeConfig === "object" &&
+      !Array.isArray(stenoConfig.themeConfig)
+        ? (stenoConfig.themeConfig as Record<string, unknown>)
+        : {},
   };
 }
 
