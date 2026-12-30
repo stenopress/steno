@@ -295,6 +295,33 @@ export function registerThemeTests(): void {
     },
   );
 
+  Deno.test("theme: copies classic JavaScript unchanged", async () => {
+    const source = 'const await = 1; if (await) function run() {} import("./helper.js");';
+    await withThemeFiles(
+      { "scripts/classic.js": source, "scripts/helper.js": "export {};" },
+      async (dir) => {
+        const theme = await Theme.loadFromDirectory(dir);
+        const manifest = await theme.copyAssets(dir, new Set(), false);
+        assertEquals(await Deno.readTextFile(join(dir, "assets", manifest["classic.js"])), source);
+      },
+    );
+  });
+
+  Deno.test("theme: rejects dynamic local TypeScript imports in classic JavaScript", async () => {
+    await withThemeFiles(
+      { "scripts/classic.js": 'const await = 1; import("./helper.ts");' },
+      async (dir) => {
+        const error = await assertRejects(
+          () => Theme.loadFromDirectory(dir),
+          Error,
+          "local TypeScript",
+        );
+        assertStringIncludes(error.message, "scripts/classic.js");
+        assertStringIncludes(error.message, "./helper.ts");
+      },
+    );
+  });
+
   Deno.test("theme: emits type-only scripts and erases type-only imports", async () => {
     await withThemeFiles(
       {

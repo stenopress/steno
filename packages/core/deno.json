@@ -39,7 +39,7 @@
     "@std/toml": "jsr:@std/toml@1.0.11",
     "@std/yaml": "jsr:@std/yaml@1.2.0",
     "@deno/emit": "jsr:@deno/emit@0.46.0",
-    "@deno/graph": "jsr:@deno/graph@0.73.1",
+    "meriyah": "npm:meriyah@7.1.0",
     "marked": "npm:marked@18.0.11"
   },
   "tasks": {

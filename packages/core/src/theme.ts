@@ -4,7 +4,7 @@ import type { CollectionMap } from "./collections.ts";
 import { basename, fromFileUrl, isAbsolute, join, resolve, toFileUrl } from "@std/path";
 import { parse as parseYaml } from "@std/yaml";
 import { transpile } from "@deno/emit";
-import { init as initModuleParser, parseModule } from "@deno/graph";
+import { type ESTree, isParseError, parseModule, parseScript } from "meriyah";
 import { errorMessage, isRecord } from "./text.ts";
 import { copyThemeAssets } from "./assets.ts";
 import { loadThemeFunctions, validateThemeFunctions } from "./functions.ts";
@@ -131,24 +131,51 @@ async function transpileScript(fullPath: string): Promise<string> {
   return code;
 }
 
-async function validateScriptImports(
-  code: string,
-  sourcePath: string,
-  outputUrl: URL,
-): Promise<void> {
+function scriptSpecifier(node: ESTree.Node): string | null | undefined {
+  switch (node.type) {
+    case "ImportDeclaration":
+    case "ExportAllDeclaration":
+    case "ExportNamedDeclaration":
+      return node.source?.value;
+    case "ImportExpression":
+      if (node.source.type === "Literal" && typeof node.source.value === "string") {
+        return node.source.value;
+      }
+      if (node.source.type === "TemplateLiteral" && node.source.expressions.length === 0) {
+        return node.source.quasis[0]?.value.cooked;
+      }
+  }
+}
+
+function validateScriptImports(code: string, sourcePath: string): void {
   if (code === "") return;
-  await initModuleParser();
-  const { dependencies } = parseModule(outputUrl.href, new TextEncoder().encode(code));
-  for (const dependency of dependencies ?? []) {
-    const { specifier } = dependency;
+  const options = { jsx: sourcePath.endsWith(".jsx") };
+  let program: ESTree.Program;
+  try {
+    program = parseModule(code, options);
+  } catch (error) {
+    if (!isParseError(error)) throw error;
+    program = parseScript(code, { ...options, webcompat: true });
+  }
+
+  const nodes: ESTree.Node[] = [program];
+  let node: ESTree.Node | undefined;
+  while ((node = nodes.pop()) !== undefined) {
+    const specifier = scriptSpecifier(node);
     if (
-      dependency.code &&
+      specifier &&
       /^(?:\.\.?\/|\/(?!\/)|file:)[^?#]*\.(?:[cm]?ts|tsx)(?:[?#]|$)/i.test(specifier)
     ) {
       throw new Error(
         `Theme script "${sourcePath}" imports local TypeScript "${specifier}". Bundle local TypeScript dependencies before adding the script to the theme.`,
       );
     }
+    const children = Object.values(node)
+      .flat()
+      .filter(
+        (child: unknown): child is ESTree.Node => isRecord(child) && typeof child.type === "string",
+      );
+    for (const child of children) nodes.push(child);
   }
 }
 
@@ -492,8 +519,7 @@ export class Theme {
       const code = /\.(ts|tsx)$/.test(relPath)
         ? await transpileScript(fullPath)
         : Deno.readTextFileSync(fullPath);
-      const outputUrl = toFileUrl(resolve(dir, "assets", outName));
-      await validateScriptImports(code, `scripts/${relPath}`, outputUrl);
+      validateScriptImports(code, `scripts/${relPath}`);
       scripts[outName] = code;
     }
 
