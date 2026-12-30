@@ -104,6 +104,22 @@ export function mergeTheme(base: StenoTheme, overrides: Partial<StenoTheme>): St
   };
 }
 
+function walkFiles(dir: string, visit: (fullPath: string, relPath: string) => void): void {
+  const walk = (currentDir: string, relPrefix = "") => {
+    for (const entry of Deno.readDirSync(currentDir)) {
+      const fullPath = join(currentDir, entry.name);
+      const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory) walk(fullPath, relPath);
+      else if (entry.isFile) visit(fullPath, relPath);
+    }
+  };
+  try {
+    if (Deno.statSync(dir).isDirectory) walk(dir);
+  } catch {
+    /* Asset and script directories are optional. */
+  }
+}
+
 /**
  * Represents a Steno Theme, providing methods to load, render layouts and components,
  * and copy static assets.
@@ -400,26 +416,9 @@ export class Theme {
   /** Recursively indexes static assets in a theme directory. */
   private static loadAssets(dir: string): Record<string, URL> {
     const assets: Record<string, URL> = {};
-    const assetsDir = join(dir, "assets");
-
-    try {
-      if (Deno.statSync(assetsDir).isDirectory) {
-        const walk = (currentDir: string, relPrefix = "") => {
-          for (const entry of Deno.readDirSync(currentDir)) {
-            const fullPath = join(currentDir, entry.name);
-            const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-            if (entry.isDirectory) walk(fullPath, relPath);
-            else if (entry.isFile) {
-              assets[relPath] = toFileUrl(fullPath);
-            }
-          }
-        };
-        walk(assetsDir);
-      }
-    } catch {
-      /* Assets missing is fine */
-    }
-
+    walkFiles(join(dir, "assets"), (fullPath, relPath) => {
+      assets[relPath] = toFileUrl(fullPath);
+    });
     return assets;
   }
 
@@ -434,22 +433,9 @@ export class Theme {
     const scriptsDir = join(dir, "scripts");
 
     const sourcePaths: string[] = [];
-    try {
-      if (Deno.statSync(scriptsDir).isDirectory) {
-        const walk = (currentDir: string) => {
-          for (const entry of Deno.readDirSync(currentDir)) {
-            const fullPath = join(currentDir, entry.name);
-            if (entry.isDirectory) walk(fullPath);
-            else if (entry.isFile && /\.(ts|tsx|js|jsx)$/.test(entry.name)) {
-              sourcePaths.push(fullPath);
-            }
-          }
-        };
-        walk(scriptsDir);
-      }
-    } catch {
-      /* Scripts directory missing is fine */
-    }
+    walkFiles(scriptsDir, (fullPath) => {
+      if (/\.(ts|tsx|js|jsx)$/.test(fullPath)) sourcePaths.push(fullPath);
+    });
 
     for (const fullPath of sourcePaths) {
       const outName = basename(fullPath).replace(/\.(ts|tsx)$/, ".js");
