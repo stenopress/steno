@@ -169,7 +169,8 @@ export class Steno {
 
   /** Core execution method for triggering a site build orchestration. */
   private async executeBuild(dev: boolean, changedPaths?: string[]): Promise<void> {
-    const { signal } = this.cancellation;
+    const lifetime = new AbortController();
+    const signal = AbortSignal.any([this.cancellation.signal, lifetime.signal]);
     if (dev) {
       const pageCache = this.buildState.pageCache!;
       if (changedPaths === undefined) {
@@ -214,6 +215,7 @@ export class Steno {
         environment: loadEnvironmentFiles(Deno.cwd(), dev ? "development" : "production"),
       });
     } finally {
+      lifetime.abort();
       disposeIsolatedPlugins(plugins);
     }
   }

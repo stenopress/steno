@@ -14,9 +14,30 @@ function writePlugin(directory: string, name: string, source: string): string {
   return `file://${path}`;
 }
 
+function isolatedSite(pkg: string, directory: string): Steno {
+  const config = join(directory, "config.yml");
+  Deno.writeTextFileSync(
+    config,
+    JSON.stringify({
+      title: "Test",
+      description: "",
+      author: "",
+      output: join(directory, "dist"),
+      contentDir: directory,
+      custom: { pluginSourcePolicy: { allowLocal: true } },
+      plugins: [{ package: pkg, mode: "isolated" }],
+    }),
+  );
+  return new Steno(config, false);
+}
+
 async function assertWorkersExit(run: (pkg: string, directory: string) => Promise<void>) {
   const directory = Deno.makeTempDirSync();
-  const pkg = writePlugin(directory, "ok.ts", 'export default () => ({ name: "ok" });');
+  const pkg = writePlugin(
+    directory,
+    "ok.ts",
+    'export default () => ({ name: "ok", transformHtml: html => html });',
+  );
   await using workers = new AsyncDisposableStack();
   const exits: Promise<Deno.CommandStatus>[] = [];
   const spawn = Deno.Command.prototype.spawn;
@@ -99,22 +120,40 @@ export function registerIsolatedPluginTests(): void {
     });
   });
 
+  Deno.test("isolated plugins: a delayed page cannot restart a failed build's worker", async () => {
+    await assertWorkersExit(async (pkg, directory) => {
+      Deno.writeTextFileSync(join(directory, "slow.md"), "# Slow");
+      Deno.writeTextFileSync(join(directory, "fail.md"), "# Fail");
+      const steno = isolatedSite(pkg, directory);
+      await steno["runtimeLoadingPromise"];
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      steno["plugins"].unshift({
+        name: "delay",
+        async transformHtml(html) {
+          if (html.includes("Fail")) {
+            await started.promise;
+            throw new Error("page failed");
+          }
+          started.resolve();
+          await release.promise;
+          return html;
+        },
+      });
+      try {
+        await assertRejects(() => steno.build(), Error, "page failed");
+        steno["plugins"].shift();
+        await steno.build();
+      } finally {
+        release.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    });
+  });
+
   Deno.test("isolated plugins: dev reload and preview release unused workers", async () => {
     await assertWorkersExit(async (pkg, directory) => {
-      const config = join(directory, "config.yml");
-      Deno.writeTextFileSync(
-        config,
-        JSON.stringify({
-          title: "Test",
-          description: "",
-          author: "",
-          output: join(directory, "dist"),
-          contentDir: directory,
-          custom: { pluginSourcePolicy: { allowLocal: true } },
-          plugins: [{ package: pkg, mode: "isolated" }],
-        }),
-      );
-      const steno = new Steno(config, false);
+      const steno = isolatedSite(pkg, directory);
       await steno["runtimeLoadingPromise"];
       await steno["loadRuntime"](true);
       await assertRejects(() => steno.preview(), Error, "Preview output not found");
