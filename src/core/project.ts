@@ -155,9 +155,9 @@ async function discoverZeroConfigProject(
   rootScan: RootScanResult,
   pageCache?: MarkdownPageCache,
 ): Promise<ZeroConfigDiscovery | null> {
-  const scan = (dir: string) =>
+  const scan = (dir: string, extraIgnorePaths: string[] = []) =>
     collectMarkdownPages(dir, {
-      ignorePaths: [join(rootDir, "dist"), join(dir, "public"), join(dir, "dist")],
+      ignorePaths: [join(dir, "public"), join(dir, "dist"), ...extraIgnorePaths],
       pageCache,
     });
   if (rootScan.docsDir) {
@@ -167,7 +167,7 @@ async function discoverZeroConfigProject(
     }
   }
 
-  const pages = await scan(rootDir);
+  const pages = await scan(rootDir, rootScan.docsDir ? [rootScan.docsDir] : []);
   if (!pages.length) return null;
 
   if (pages.length === 1) {

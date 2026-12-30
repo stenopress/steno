@@ -226,11 +226,18 @@ Steps.
     try {
       Deno.mkdirSync(join(root, "docs"));
       Deno.writeTextFileSync(join(root, "docs", "a.txt"), "asset");
+      Deno.mkdirSync(join(root, "docs", "public"));
+      Deno.mkdirSync(join(root, "docs", "dist"));
+      Deno.writeTextFileSync(join(root, "docs", "public", "asset.md"), "# Asset\n");
+      Deno.writeTextFileSync(join(root, "docs", "dist", "generated.md"), "# Generated\n");
       Deno.writeTextFileSync(join(root, "README.md"), "# Root page\n");
       const project = await resolveProject(join(root, ".steno", "config.yml"), root);
       assertEquals(project.mode, "single-file");
       assertEquals(project.config.title, "Root page");
-      assertEquals(project.pages?.[0].relPath, "README.md");
+      assertEquals(
+        project.pages?.map((page) => page.relPath),
+        ["README.md"],
+      );
       await buildSite({ config: project.config, plugins: [], hooks: {}, pages: project.pages });
       assertStringIncludes(
         Deno.readTextFileSync(join(root, "dist", "README", "index.html")),
