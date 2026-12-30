@@ -3,6 +3,7 @@
   "specifiers": {
     "jsr:@deno/cache-dir@0.13.2": "0.13.2",
     "jsr:@deno/emit@0.46.0": "0.46.0",
+    "jsr:@deno/graph@0.73.1": "0.73.1",
     "jsr:@deno/graph@~0.73.1": "0.73.1",
     "jsr:@feed/feed@^1.3.0": "1.3.0",
     "jsr:@std/assert@0.223": "0.223.0",
@@ -50,7 +51,7 @@
     "@deno/cache-dir@0.13.2": {
       "integrity": "c22419dfe27ab85f345bee487aaaadba498b005cce3644e9d2528db035c5454d",
       "dependencies": [
-        "jsr:@deno/graph",
+        "jsr:@deno/graph@~0.73.1",
         "jsr:@std/fmt",
         "jsr:@std/fs@0.223",
         "jsr:@std/io",
@@ -701,6 +702,7 @@
       "packages/core": {
         "dependencies": [
           "jsr:@deno/emit@0.46.0",
+          "jsr:@deno/graph@0.73.1",
           "jsr:@std/assert@1.0.19",
           "jsr:@std/html@1.0.7",
           "jsr:@std/path@1.1.6",

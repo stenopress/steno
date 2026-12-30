@@ -4,6 +4,7 @@ import type { CollectionMap } from "./collections.ts";
 import { basename, fromFileUrl, isAbsolute, join, resolve, toFileUrl } from "@std/path";
 import { parse as parseYaml } from "@std/yaml";
 import { transpile } from "@deno/emit";
+import { init as initModuleParser, parseModule } from "@deno/graph";
 import { errorMessage, isRecord } from "./text.ts";
 import { copyThemeAssets } from "./assets.ts";
 import { loadThemeFunctions, validateThemeFunctions } from "./functions.ts";
@@ -117,6 +118,37 @@ function walkFiles(dir: string, visit: (fullPath: string, relPath: string) => vo
     if (Deno.statSync(dir).isDirectory) walk(dir);
   } catch {
     /* Asset and script directories are optional. */
+  }
+}
+
+async function transpileScript(fullPath: string): Promise<string> {
+  const sourceUrl = toFileUrl(fullPath);
+  const result = await transpile(sourceUrl);
+  const code = result.get(sourceUrl.href);
+  if (code === undefined) {
+    throw new Error(`Failed to transpile theme script "${fullPath}".`);
+  }
+  return code;
+}
+
+async function validateScriptImports(
+  code: string,
+  sourcePath: string,
+  outputUrl: URL,
+): Promise<void> {
+  if (code === "") return;
+  await initModuleParser();
+  const { dependencies } = parseModule(outputUrl.href, new TextEncoder().encode(code));
+  for (const dependency of dependencies ?? []) {
+    const { specifier } = dependency;
+    if (
+      dependency.code &&
+      /^(?:\.\.?\/|\/(?!\/)|file:)[^?#]*\.(?:[cm]?ts|tsx)(?:[?#]|$)/i.test(specifier)
+    ) {
+      throw new Error(
+        `Theme script "${sourcePath}" imports local TypeScript "${specifier}". Bundle local TypeScript dependencies before adding the script to the theme.`,
+      );
+    }
   }
 }
 
@@ -254,17 +286,15 @@ export class Theme {
 
     const { layouts, layoutPaths } = Theme.loadLayouts(dir);
     const { components, componentPaths } = Theme.loadComponents(dir, metadata.components);
-    const assets = {
-      ...Theme.loadAssets(dir),
-      ...(await Theme.loadScripts(dir)),
-    };
+    const staticAssets = Theme.loadAssets(dir);
+    const scripts = await Theme.loadScripts(dir, staticAssets);
 
     const own: StenoTheme = {
       name,
       version,
       layouts,
       components,
-      assets,
+      assets: { ...staticAssets, ...scripts },
       defaultConfig: metadata.defaultConfig || {},
       configSchema: metadata.configSchema,
       functions: await loadThemeFunctions(dir, metadata.functions),
@@ -428,28 +458,42 @@ export class Theme {
    * directory level (`scripts/sub/foo.ts` -> `foo.js`) so themes can
    * reference compiled scripts the same way they reference `assets/*.js`.
    */
-  private static async loadScripts(dir: string): Promise<Record<string, string>> {
+  private static async loadScripts(
+    dir: string,
+    assets: Record<string, URL>,
+  ): Promise<Record<string, string>> {
     const scripts: Record<string, string> = {};
     const scriptsDir = join(dir, "scripts");
 
     const sourcePaths: string[] = [];
-    walkFiles(scriptsDir, (fullPath) => {
-      if (/\.(ts|tsx|js|jsx)$/.test(fullPath)) sourcePaths.push(fullPath);
+    walkFiles(scriptsDir, (_fullPath, relPath) => {
+      if (/\.(ts|tsx|js|jsx)$/.test(relPath)) sourcePaths.push(relPath);
     });
 
-    for (const fullPath of sourcePaths) {
-      const outName = basename(fullPath).replace(/\.(ts|tsx)$/, ".js");
-      if (/\.(js|jsx)$/.test(fullPath)) {
-        scripts[outName] = Deno.readTextFileSync(fullPath);
-        continue;
+    const outputs = new Map<string, string>();
+    for (const relPath of sourcePaths) {
+      const outName = basename(relPath).replace(/\.(ts|tsx)$/, ".js");
+      const previousScript = outputs.get(outName);
+      const conflict = previousScript
+        ? `scripts/${previousScript}`
+        : Object.hasOwn(assets, outName)
+          ? `assets/${outName}`
+          : undefined;
+      if (conflict) {
+        throw new Error(
+          `Theme output collision: "${conflict}" and "scripts/${relPath}" both produce "${outName}".`,
+        );
       }
+      outputs.set(outName, relPath);
+    }
 
-      const sourceUrl = toFileUrl(fullPath);
-      const result = await transpile(sourceUrl);
-      const code = result.get(sourceUrl.href);
-      if (!code) {
-        throw new Error(`Failed to transpile theme script "${fullPath}".`);
-      }
+    for (const [outName, relPath] of outputs) {
+      const fullPath = join(scriptsDir, relPath);
+      const code = /\.(ts|tsx)$/.test(relPath)
+        ? await transpileScript(fullPath)
+        : Deno.readTextFileSync(fullPath);
+      const outputUrl = toFileUrl(resolve(dir, "assets", outName));
+      await validateScriptImports(code, `scripts/${relPath}`, outputUrl);
       scripts[outName] = code;
     }
 

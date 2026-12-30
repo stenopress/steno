@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from "@std/assert";
-import { join } from "@std/path";
+import { dirname, join } from "@std/path";
 import type { StenoTheme } from "../types.ts";
 import { mergeTheme, Theme } from "./theme.ts";
 
@@ -238,6 +238,80 @@ export function registerThemeTests(): void {
       const plainJs = Deno.readTextFileSync(join(outputDir, "assets", manifest["plain.js"]));
       assertStringIncludes(plainJs, "plain");
     },
+  });
+
+  const withThemeFiles = async (
+    files: Record<string, string>,
+    test: (dir: string) => Promise<void>,
+  ) => {
+    const dir = await Deno.makeTempDir();
+    try {
+      for (const [path, content] of Object.entries({
+        "layouts/layout.tau": "{@html content}",
+        ...files,
+      })) {
+        const file = join(dir, path);
+        await Deno.mkdir(dirname(file), { recursive: true });
+        await Deno.writeTextFile(file, content);
+      }
+      await test(dir);
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  };
+
+  for (const conflictingPath of ["scripts/b/init.js", "assets/init.js"]) {
+    Deno.test(`theme: rejects a script output collision with ${conflictingPath}`, async () => {
+      await withThemeFiles(
+        { "scripts/a/init.ts": "console.log(1);", [conflictingPath]: "console.log(2);" },
+        async (dir) => {
+          const error = await assertRejects(() => Theme.loadFromDirectory(dir), Error, "collision");
+          assertStringIncludes(error.message, "scripts/a/init.ts");
+          assertStringIncludes(error.message, conflictingPath);
+          assertStringIncludes(error.message, '"init.js"');
+        },
+      );
+    });
+  }
+
+  Deno.test(
+    "theme: rejects runtime imports of local TypeScript from compiled scripts",
+    async () => {
+      await withThemeFiles(
+        {
+          "scripts/entry.ts": 'import { label } from "./helper.ts"; console.log(label);',
+          "scripts/helper.ts": 'export const label = "hi";',
+        },
+        async (dir) => {
+          const error = await assertRejects(
+            () => Theme.loadFromDirectory(dir),
+            Error,
+            "local TypeScript",
+          );
+          assertStringIncludes(error.message, "scripts/entry.ts");
+          assertStringIncludes(error.message, "./helper.ts");
+        },
+      );
+    },
+  );
+
+  Deno.test("theme: emits type-only scripts and erases type-only imports", async () => {
+    await withThemeFiles(
+      {
+        "scripts/types.ts": "export type Label = string;",
+        "scripts/entry.ts":
+          'import type { Label } from "./types.ts"; const label: Label = "hi"; console.log(label);',
+      },
+      async (dir) => {
+        const theme = await Theme.loadFromDirectory(dir);
+        const manifest = await theme.copyAssets(dir, new Set(), false);
+        assertEquals(manifest["types.js"], "types.js");
+        assertEquals(await Deno.readTextFile(join(dir, "assets", "types.js")), "");
+        const entry = await Deno.readTextFile(join(dir, "assets", manifest["entry.js"]));
+        assertStringIncludes(entry, "console.log(label)");
+        assertEquals(entry.includes("./types.ts"), false);
+      },
+    );
   });
 
   Deno.test({
