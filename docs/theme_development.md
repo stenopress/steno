@@ -60,6 +60,9 @@ applies to directory-based themes (`theme.yaml`); a theme authored as a `mod.ts`
 full control over how it builds its own `assets` map. Omit `scripts/` entirely if a theme has no
 need for it - there's no cost either way.
 
+Each script must have a unique output filename within the theme's own scripts and assets.
+Bundle scripts with runtime imports of local TypeScript files before adding them to `scripts/`.
+
 ## Layout context
 
 Every layout receives `content` (compiled Markdown), `site`, `theme`, `data`, `collections`, `env`,

@@ -43,6 +43,7 @@
     "jsr:@steno/steno@0.10": "0.10.0",
     "npm:imagescript@*": "1.3.1",
     "npm:marked@18.0.11": "18.0.11",
+    "npm:meriyah@7.1.0": "7.1.0",
     "npm:sharp@~0.33.5": "0.33.5",
     "npm:shiki@^4.3.0": "4.3.1"
   },
@@ -511,6 +512,9 @@
         "vfile"
       ]
     },
+    "meriyah@7.1.0": {
+      "integrity": "sha512-4K/lV+RFSrM8vy9H58FSd+wrxrXlPhYOK8AOaNQ7iFaHugYRx4tHIAaRYLMtXx/spMByZ4S080di6lXSTDI9eg=="
+    },
     "micromark-util-character@2.1.1": {
       "integrity": "sha512-wv8tdUTJ3thSFFFJKtpYKOYiGP2+v96Hvk4Tu8KpCAsTMs6yi+nVmGh1syvSCsaxz45J6Jbw+9DD6g97+NV67Q==",
       "dependencies": [
@@ -707,7 +711,8 @@
           "jsr:@std/toml@1.0.11",
           "jsr:@std/yaml@1.2.0",
           "jsr:@steno/tau@0.9.0",
-          "npm:marked@18.0.11"
+          "npm:marked@18.0.11",
+          "npm:meriyah@7.1.0"
         ]
       }
     },
