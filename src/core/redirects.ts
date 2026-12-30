@@ -21,24 +21,11 @@ function buildRedirectHtml(to: string): string {
 }
 
 /**
- * Computes the on-disk path a redirect's HTML file would be written to,
- * without touching the filesystem — callers must verify the result stays
- * inside `outputDir` (via `isPathInsideOrEqual`) before creating anything,
- * since `from` may contain `..` segments.
- */
-function resolveRedirectOutputPath(outputDir: string, from: string, shortUrls: boolean): string {
-  // normalise leading slash
-  const clean = from.replace(/^\//, "");
-
-  return shortUrls ? join(outputDir, clean, "index.html") : join(outputDir, `${clean}.html`);
-}
-
-/**
  * Writes meta-refresh HTML redirect files for each entry in the redirects map.
  *
  * @param outputDir - The root output directory (e.g. "dist").
  * @param redirects - Map of { "/old-path": "/new-path" }.
- * @param shortUrls - Whether the site uses short URL directory structure.
+ * @param shortUrls - Whether source paths ending in neither `.html` nor `/` use directory indexes.
  */
 export function buildRedirects(
   outputDir: string,
@@ -66,7 +53,12 @@ export function buildRedirects(
       continue;
     }
 
-    const outputPath = resolveRedirectOutputPath(outputDir, from, shortUrls);
+    const relativePath = from.slice(1);
+    const outputPath = from.endsWith(".html")
+      ? join(outputDir, relativePath)
+      : from.endsWith("/") || shortUrls
+        ? join(outputDir, relativePath, "index.html")
+        : join(outputDir, `${relativePath}.html`);
     const normalizedOutputPath = resolve(outputPath);
     if (!isPathInsideOrEqual(normalizedOutputPath, resolve(outputDir))) {
       diagnostics.add({

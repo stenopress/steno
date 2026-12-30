@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from "@std/assert";
 import { dirname, join, resolve, toFileUrl } from "@std/path";
 import { Steno } from "../../../mod.ts";
+import { createPreviewHandler } from "../../utils/server.ts";
 import { formatTauError, TauError } from "../../utils/tau_error.ts";
 import type { SiteConfig, StenoPlugin } from "../../types.ts";
 import { fileExistsSync as fileExists } from "../../utils/fs.ts";
@@ -1423,6 +1424,41 @@ Body.`,
       f.cleanup();
     },
   });
+
+  for (const shortUrls of [false, true]) {
+    Deno.test({
+      name: `build: preview serves explicit redirect paths with shortUrls=${shortUrls}`,
+      permissions: { read: true, write: true },
+      fn: async (t) => {
+        const f = createFixture();
+        try {
+          const target = shortUrls ? "/new" : "/new.html";
+          f.writeConfig(
+            `shortUrls: ${shortUrls}\nredirects:\n  /old.html: ${target}\n  /archive/: ${target}\n  /: ${target}\n`,
+          );
+          f.writePage("new.md", "# New");
+          await new Steno(f.configPath, false).build();
+
+          const preview = createPreviewHandler(f.outputDir);
+          for (const [url, file] of [
+            ["/old.html", "old.html"],
+            ["/archive/", "archive/index.html"],
+            ["/", "index.html"],
+          ]) {
+            await t.step(url, async () => {
+              const response = await preview(new Request(`http://localhost${url}`));
+              assertEquals(response.status, 200);
+              const html = await response.text();
+              assertStringIncludes(html, `content="0; url=${target}"`);
+              assertEquals(html, Deno.readTextFileSync(join(f.outputDir, file)));
+            });
+          }
+        } finally {
+          f.cleanup();
+        }
+      },
+    });
+  }
 
   Deno.test({
     name: "build: rejects redirect collisions without promotion",

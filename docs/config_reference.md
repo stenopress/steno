@@ -70,7 +70,9 @@ Each `redirects` entry writes a static meta-refresh HTML page rather than a serv
 `[redirect-invalid]` diagnostic (see
 [How Steno reports problems](troubleshooting.md#how-steno-reports-problems) - this fails
 `steno
-build`, `steno dev` prints it but keeps running). `shortUrls` controls the emitted path: with
+build`, `steno dev` prints it but keeps running). `/old.html` writes `<output>/old.html`, `/archive/`
+writes `<output>/archive/index.html`, and `/` writes `<output>/index.html` in both URL modes. For
+other source paths, `shortUrls` controls the emitted path: with
 `shortUrls: true`, `/old-url` becomes `<output>/old-url/index.html`; otherwise it becomes
 `<output>/old-url.html`. Redirects participate in the same output-collision detection as pages and
 theme assets, so a redirect that would overwrite an existing page or asset fails the build with an
