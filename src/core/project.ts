@@ -193,55 +193,39 @@ async function discoverZeroConfigProject(
 }
 
 function buildZeroConfigSiteConfig(discovery: ZeroConfigDiscovery, rootDir: string): SiteConfig {
-  const pages = discovery.pages;
-  const shortUrls = true;
-  const navigation = buildNavigationTree(pages, shortUrls);
-  const siteTitle = buildZeroConfigSiteTitle(discovery.mode, discovery.contentDir, pages);
-  const theme = getZeroConfigTheme(discovery.mode);
-
-  if (discovery.mode === "single-file") {
-    const stenoConfig = extractStenoNamespaceConfig(discovery.pages[0]?.frontmatter ?? {});
-
-    return {
-      title:
-        typeof stenoConfig.title === "string" && stenoConfig.title.trim()
-          ? stenoConfig.title.trim()
-          : siteTitle,
-      description: typeof stenoConfig.description === "string" ? stenoConfig.description : "",
-      author: typeof stenoConfig.author === "string" ? stenoConfig.author : "",
-      contentDir: discovery.contentDir,
-      output:
-        typeof stenoConfig.output === "string" && stenoConfig.output.trim()
-          ? isAbsolute(stenoConfig.output.trim())
-            ? stenoConfig.output.trim()
-            : join(rootDir, stenoConfig.output.trim())
-          : join(rootDir, "dist"),
-      navigation: buildNavigationTree(pages, stenoConfig.shortUrls !== false),
-      shortUrls: stenoConfig.shortUrls !== false,
-      theme:
-        typeof stenoConfig.theme === "string" && stenoConfig.theme.trim()
-          ? stenoConfig.theme.trim()
-          : theme,
-      themeConfig:
-        stenoConfig.themeConfig &&
-        typeof stenoConfig.themeConfig === "object" &&
-        stenoConfig.themeConfig !== null &&
-        !Array.isArray(stenoConfig.themeConfig)
-          ? (stenoConfig.themeConfig as Record<string, unknown>)
-          : {},
-    };
-  }
+  const stenoConfig =
+    discovery.mode === "single-file"
+      ? extractStenoNamespaceConfig(discovery.pages[0]?.frontmatter ?? {})
+      : {};
+  const siteTitle = buildZeroConfigSiteTitle(discovery.mode, discovery.contentDir, discovery.pages);
+  const shortUrls = stenoConfig.shortUrls !== false;
 
   return {
-    title: siteTitle,
-    description: "",
-    author: "",
+    title:
+      typeof stenoConfig.title === "string" && stenoConfig.title.trim()
+        ? stenoConfig.title.trim()
+        : siteTitle,
+    description: typeof stenoConfig.description === "string" ? stenoConfig.description : "",
+    author: typeof stenoConfig.author === "string" ? stenoConfig.author : "",
     contentDir: discovery.contentDir,
-    output: join(rootDir, "dist"),
-    navigation,
-    shortUrls: true,
-    theme,
-    themeConfig: {},
+    output:
+      typeof stenoConfig.output === "string" && stenoConfig.output.trim()
+        ? isAbsolute(stenoConfig.output.trim())
+          ? stenoConfig.output.trim()
+          : join(rootDir, stenoConfig.output.trim())
+        : join(rootDir, "dist"),
+    navigation: buildNavigationTree(discovery.pages, shortUrls),
+    shortUrls,
+    theme:
+      typeof stenoConfig.theme === "string" && stenoConfig.theme.trim()
+        ? stenoConfig.theme.trim()
+        : getZeroConfigTheme(discovery.mode),
+    themeConfig:
+      stenoConfig.themeConfig &&
+      typeof stenoConfig.themeConfig === "object" &&
+      !Array.isArray(stenoConfig.themeConfig)
+        ? (stenoConfig.themeConfig as Record<string, unknown>)
+        : {},
   };
 }
 
