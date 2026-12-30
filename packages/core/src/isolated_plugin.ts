@@ -248,18 +248,14 @@ class IsolatedPluginClient {
         }
         const pending = this.#pending;
         if (pending?.id !== response.id) continue;
-        if (response.ok) {
-          pending.resolve(response);
-        } else {
-          pending.reject(
-            new Error(
-              `Isolated plugin "${this.#packageName}" failed: ${
-                response.error?.message ?? "unknown worker error"
-              }`,
-            ),
+        if (!response.ok) {
+          throw new Error(
+            `Isolated plugin "${this.#packageName}" failed: ${
+              response.error?.message ?? "unknown worker error"
+            }`,
           );
-          return;
         }
+        pending.resolve(response);
       }
     } catch (error) {
       if (this.#child === child) {

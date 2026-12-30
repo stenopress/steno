@@ -69,32 +69,9 @@ export class Steno {
   }
 
   /**
-   * Re-reads the config file, reloads the theme it points at, and resolves
-   * plugins, updating `config`/`theme`/`plugins` in place. Called once at
-   * construction and again before every dev-server rebuild, so editing the
-   * config or switching a theme takes effect without restarting `dev`.
-   *
-   * Trusted site plugins are re-instantiated only when `config.plugins`
-   * or a local entry point's source changed since the last call - re-running every trusted
-   * plugin's factory (which can do real work, like Shiki loading its
-   * grammars) on every dev-server rebuild was pure waste when nothing
-   * about the plugin config changed. Isolated plugins are exempt: their
-   * worker is intentionally disposed at the end of every build (see
-   * `executeBuild`'s `finally`), so reusing a stale isolated plugin object
-   * would mean talking to an already-terminated subprocess. Any isolated
-   * entry in the config falls back to reloading every plugin, unchanged
-   * from prior behavior.
-   *
-   * A theme or trusted plugin that fails to load is fatal outside `dev`
-   * (`steno build`, and the constructor's initial load when the process
-   * isn't running `steno dev`): a build that silently drops its configured
-   * theme or plugins doesn't match its own config, which is worse than
-   * failing loudly. `dev` stays permissive - every failure is still printed,
-   * it just doesn't stop the dev server, so iterating on a broken theme or
-   * plugin doesn't require getting it right first. `dev` defaults to
-   * whether the running process is actually the `dev` command, since the
-   * constructor can't otherwise know which command will call `build()`/
-   * `dev()` next; `executeBuild` always passes its own `dev` explicitly.
+   * Reloads the runtime before each dev build. Configurations with only trusted plugins
+   * can reuse them while entries, source revisions and policy remain unchanged.
+   * The constructor infers dev mode from the CLI until the caller selects a command.
    */
   private async loadRuntime(dev: boolean = Deno.args.includes("dev")): Promise<ResolvedProject> {
     disposeIsolatedPlugins(this.plugins);
