@@ -1,3 +1,4 @@
+import { fromFileUrl } from "@std/path";
 import type { TokensList } from "marked";
 import type {
   GeneratedPage,
@@ -68,8 +69,12 @@ function workerArgs(
   lockFile: string | undefined,
 ): string[] {
   const importHosts = [...inferredImportHosts(packageName), ...(permissions.import ?? [])];
-  const moduleReadPaths = packageName.startsWith("file://") ? [new URL(packageName).pathname] : [];
+  const moduleReadPaths = packageName.startsWith("file://") ? [fromFileUrl(packageName)] : [];
   const readPaths = [...moduleReadPaths, ...(permissions.read ?? [])];
+  // Keep each path in its own argument so escaped commas cannot merge adjacent paths.
+  const readArgs = readPaths.length
+    ? [...new Set(readPaths)].map((path) => `--allow-read=${path.replaceAll(",", ",,")}`)
+    : ["--deny-read"];
   const lockArgs = lockFile ? [`--lock=${lockFile}`, "--frozen"] : ["--no-lock"];
   return [
     "run",
@@ -78,7 +83,7 @@ function workerArgs(
     ...lockArgs,
     "--no-prompt",
     `--v8-flags=--max-old-space-size=${memoryMb}`,
-    permissionArg("read", [...new Set(readPaths)]),
+    ...readArgs,
     permissionArg("write", permissions.write),
     permissionArg("net", permissions.net),
     permissionArg("env", permissions.env),
