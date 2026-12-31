@@ -28,14 +28,10 @@ function valuesEqual(a: unknown, b: unknown): boolean {
   );
 }
 
-function validateFieldDeclaration(theme: string, field: ThemeConfigField, path: string): void {
+function validateField(theme: string, field: ThemeConfigField, value: unknown, path: string): void {
   if (field.type === undefined && field.oneOf === undefined && field.anyOf === undefined) {
     schemaError(theme, path, "must declare type, oneOf, or anyOf.");
   }
-}
-
-function validateField(theme: string, field: ThemeConfigField, value: unknown, path: string): void {
-  validateFieldDeclaration(theme, field, path);
 
   if (value === undefined) {
     if (field.required) configError(theme, path, "is required.");
