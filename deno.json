@@ -25,7 +25,7 @@
   "tasks": {
     "dev": "deno task --cwd test dev",
     "test": "deno task test:unit",
-    "test:unit": "deno test -A ./test.ts ./src",
+    "test:unit": "deno test -A ./test.ts ./src ./integration/theme_metadata_test.ts",
     "test:sites": "deno test -A ./integration/real_sites_test.ts",
     "test:ecosystem": "deno test -A ./integration/ecosystem_compat_test.ts",
     "test:installed": "deno test -A ./integration/installed_product_test.ts",

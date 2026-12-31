@@ -1,28 +1,10 @@
 name: "minimal"
-version: "0.10.0"
-defaultConfig:
-  accent: "#7760a9"
-  accentHover: "#5f488f"
-  accentFg: "#ffffff"
-  accentDark: "#9d86d0"
-  accentDarkHover: "#b29ddd"
-  accentDarkFg: "#09090b"
+version: "0.15.0"
+functions: "./functions.ts"
 configSchema:
-  accent:
-    type: "string"
-    default: "#7760a9"
-  accentHover:
-    type: "string"
-    default: "#5f488f"
-  accentFg:
-    type: "string"
-    default: "#ffffff"
-  accentDark:
-    type: "string"
-    default: "#9d86d0"
-  accentDarkHover:
-    type: "string"
-    default: "#b29ddd"
-  accentDarkFg:
-    type: "string"
-    default: "#09090b"
+  accent: { type: string }
+  accentHover: { type: string }
+  accentFg: { type: string }
+  accentDark: { type: string }
+  accentDarkHover: { type: string }
+  accentDarkFg: { type: string }
