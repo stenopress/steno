@@ -1,3 +1,4 @@
+import { assertEquals } from "@std/assert";
 import { marked } from "marked";
 import { parseFrontmatter } from "../src/utils/frontmatter.ts";
 import { render } from "../src/utils/tau.ts";
@@ -7,8 +8,7 @@ const paragraph = "Steno benchmark content for realistic end-to-end rendering.";
 const standardBody = Array.from({ length: 80 }, () => paragraph).join("\n\n");
 const largeBody = Array.from({ length: 400 }, () => paragraph).join("\n\n");
 
-const pageTemplate = `
----
+const pageTemplate = `---
 title: "Benchmark Post"
 author: "Steno"
 tags:
@@ -18,8 +18,7 @@ tags:
 ${standardBody}
 `;
 
-const largePageTemplate = `
----
+const largePageTemplate = `---
 title: "Large Benchmark Post"
 author: "Steno"
 tags:
@@ -28,6 +27,9 @@ tags:
 ---
 ${largeBody}
 `;
+
+assertEquals(parseFrontmatter(pageTemplate).frontmatter.title, "Benchmark Post");
+assertEquals(parseFrontmatter(largePageTemplate).frontmatter.title, "Large Benchmark Post");
 
 const layoutTemplate = `
 <!DOCTYPE html>
