@@ -14,17 +14,20 @@ export function getEnvironmentFilePaths(rootDir: string, environment: StenoEnvir
 }
 
 function parseQuotedValue(value: string, quote: string): string {
-  const closing = value.lastIndexOf(quote);
-  if (closing <= 0) throw new Error("unterminated quoted value");
-  const content = value.slice(1, closing);
-  return quote === '"'
-    ? content
-        .replace(/\\n/g, "\n")
-        .replace(/\\r/g, "\r")
-        .replace(/\\t/g, "\t")
-        .replace(/\\"/g, '"')
-        .replace(/\\\\/g, "\\")
-    : content;
+  let content = "";
+  for (let i = 1; i < value.length; i++) {
+    const char = value[i];
+    if (quote === '"' && char === "\\" && i + 1 < value.length) {
+      const next = value[++i];
+      const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t", '"': '"', "\\": "\\" };
+      content += escapes[next] ?? `\\${next}`;
+    } else if (char === quote && (i + 1 === value.length || /[\s#]/.test(value[i + 1]))) {
+      return content;
+    } else {
+      content += char;
+    }
+  }
+  throw new Error("unterminated quoted value");
 }
 
 /** Parses a dotenv document without changing process-global environment. */

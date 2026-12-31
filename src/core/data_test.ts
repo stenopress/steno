@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
+import { DiagnosticBag } from "./diagnostics.ts";
 import { loadDataFiles } from "./data.ts";
 
 function makeDataDir(files: Record<string, string>): string {
@@ -21,6 +22,48 @@ export function registerDataTests(): void {
     const tempDir = Deno.makeTempDirSync();
     const result = await loadDataFiles(tempDir);
     assertEquals(result, {});
+  });
+
+  Deno.test("data: reports conflicting file and directory names", async () => {
+    const dir = makeDataDir({
+      "blog.json": `{"title":"Blog"}`,
+      "blog/authors.json": `["Ada"]`,
+      "other.json": `true`,
+    });
+    const diagnostics = new DiagnosticBag();
+    const result = await loadDataFiles(dir, diagnostics);
+    assertEquals(result, { blog: { authors: ["Ada"] }, other: true });
+    assertEquals(diagnostics.errors.length, 1);
+    assertEquals(diagnostics.errors[0].file, join(dir, "_data", "blog.json"));
+    assertEquals(diagnostics.errors[0].message.includes(join(dir, "_data", "blog")), true);
+  });
+
+  Deno.test("data: reports when the data path is not a directory", async () => {
+    const dir = Deno.makeTempDirSync();
+    Deno.writeTextFileSync(join(dir, "_data"), "not a directory");
+    const diagnostics = new DiagnosticBag();
+    assertEquals(await loadDataFiles(dir, diagnostics), {});
+    assertEquals(diagnostics.errors.length, 1);
+    assertEquals(diagnostics.errors[0].file, join(dir, "_data"));
+  });
+
+  Deno.test({
+    name: "data: reports an unreadable data directory",
+    ignore: Deno.build.os === "windows",
+    fn: async () => {
+      const dir = makeDataDir({ "private/item.json": "true" });
+      const privateDir = join(dir, "_data", "private");
+      Deno.chmodSync(privateDir, 0);
+      try {
+        const diagnostics = new DiagnosticBag();
+        await loadDataFiles(dir, diagnostics);
+        assertEquals(diagnostics.errors.length, 1);
+        assertEquals(diagnostics.errors[0].file, privateDir);
+      } finally {
+        Deno.chmodSync(privateDir, 0o700);
+        Deno.removeSync(dir, { recursive: true });
+      }
+    },
   });
 
   Deno.test("data: loads a JSON file", async () => {
