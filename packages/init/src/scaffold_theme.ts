@@ -4,7 +4,7 @@
  * @module
  */
 
-import { join } from "@std/path";
+import { isAbsolute, join, relative, SEPARATOR, toFileUrl } from "@std/path";
 import { c, checkOverwrite, heading, paint } from "./onboarding.ts";
 
 /** Options accepted by {@link scaffoldTheme}. */
@@ -34,6 +34,15 @@ function toIdentifier(name: string): string {
 export function scaffoldTheme(name: string, options: ThemeScaffoldOptions = {}): void {
   const themeName = toIdentifier(name);
   const root = options.targetDir ?? join(Deno.cwd(), themeName);
+  const path = relative(Deno.cwd(), root);
+  const localPath = path.replaceAll(SEPARATOR, "/");
+  // A Windows destination on another drive has no relative path.
+  const themePath = isAbsolute(path)
+    ? toFileUrl(path).href
+    : localPath.startsWith("../")
+      ? localPath
+      : `./${localPath}`;
+  const themeHint = /^[\w./-]+$/.test(themePath) ? themePath : JSON.stringify(themePath);
   const modPath = join(root, "mod.ts");
   const denoJsonPath = join(root, "deno.json");
   const layoutPath = join(root, "layouts", "layout.tau");
@@ -157,7 +166,7 @@ A Steno theme scaffolded with \`deno run -A jsr:@steno/init/create-theme\`.
 Point a site's \`config.yml\` at this theme by local path while developing:
 
 \`\`\`yaml
-theme: ./${themeName}
+theme: ${themeHint}
 \`\`\`
 
 \`steno dev\` watches a local theme's directory and reloads on change.
@@ -177,6 +186,6 @@ Once published, reference it by package specifier instead, e.g.
   console.log();
   console.log(`${paint(c.purpleBold, "◆")} ${paint(c.whiteBold, "Theme scaffolded!")}`);
   console.log();
-  console.log(`  Point a site at it: ${paint(c.cyanBold, `theme: ./${themeName}`)}`);
+  console.log(`  Point a site at it: ${paint(c.cyanBold, `theme: ${themeHint}`)}`);
   console.log();
 }
