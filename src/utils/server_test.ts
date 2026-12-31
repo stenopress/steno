@@ -380,6 +380,7 @@ export function registerServerTests(): void {
         "<html><body>Docs</body></html>",
       );
       Deno.writeTextFileSync(join(outputDir, "app.js"), "console.log('preview');");
+      Deno.writeTextFileSync(join(outputDir, "..notes.html"), "<p>Notes</p>");
       Deno.writeTextFileSync(
         join(outputDir, "404.html"),
         "<html><body>Custom missing page</body></html>",
@@ -400,6 +401,10 @@ export function registerServerTests(): void {
 
         const script = await handler(new Request("http://localhost/app.js"));
         assertEquals(script.headers.get("Content-Type"), "text/javascript; charset=utf-8");
+
+        const notes = await handler(new Request("http://localhost/..notes.html"));
+        assertEquals(notes.status, 200);
+        assertEquals(await notes.text(), "<p>Notes</p>");
 
         const missing = await handler(new Request("http://localhost/missing"));
         assertEquals(missing.status, 404);

@@ -98,6 +98,33 @@ export default theme;
   });
 
   Deno.test({
+    name: "mod: build prints the configuration error and hint once",
+    permissions: { read: true, write: true, run: true },
+    fn: async () => {
+      const tempDir = await Deno.makeTempDir();
+      try {
+        const configPath = join(tempDir, "config.yml");
+        await Deno.writeTextFile(configPath, "title: 5\n");
+
+        const result = await new Deno.Command(Deno.execPath(), {
+          args: ["run", "-A", join(Deno.cwd(), "mod.ts"), "build", "--config", configPath],
+          cwd: tempDir,
+          stderr: "piped",
+        }).output();
+        const stderr = new TextDecoder().decode(result.stderr);
+        assertEquals(result.code, 1);
+        assertEquals(stderr.match(/"title" must be a string\./g)?.length, 1);
+        assertEquals(
+          stderr.match(/Correct "title" in this config file so it is a string\./g)?.length,
+          1,
+        );
+      } finally {
+        await Deno.remove(tempDir, { recursive: true });
+      }
+    },
+  });
+
+  Deno.test({
     name: "mod: `doctor` exits non-zero when the project has errors",
     permissions: { read: true, write: true, run: true },
     fn: async () => {

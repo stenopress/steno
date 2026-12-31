@@ -1,4 +1,4 @@
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { processIncludes } from "./includes.ts";
 
@@ -101,6 +101,21 @@ Deno.test("includes: no-op when no includes present", async () => {
 
   assertEquals(result, "Hello world");
   Deno.removeSync(dir, { recursive: true });
+});
+
+Deno.test("includes: reports a disallowed parent segment for an existing file", async () => {
+  const dir = makeContentDir({ "s.md": "Shared content" });
+  try {
+    const error = await assertRejects(
+      () => processIncludes(`{@include "../s.md"}`, join(dir, "blog", "post.md"), dir),
+      Error,
+      'Invalid include path "../s.md"',
+    );
+    assertStringIncludes(error.message, 'Parent segments ("..")');
+    assertStringIncludes(error.message, "relative to the current file or content root");
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
 });
 
 Deno.test("includes: multiple includes in same file", async () => {

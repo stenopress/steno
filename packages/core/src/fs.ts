@@ -1,8 +1,8 @@
-import { dirname, isAbsolute, relative } from "@std/path";
+import { dirname, isAbsolute, relative, SEPARATOR } from "@std/path";
 
 export function isPathInsideOrEqual(candidate: string, parent: string): boolean {
   const rel = relative(parent, candidate);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return rel !== ".." && !rel.startsWith(`..${SEPARATOR}`) && !isAbsolute(rel);
 }
 
 /** Creates `path`'s parent directory (recursively) if it doesn't exist. */

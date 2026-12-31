@@ -19,18 +19,25 @@ async function resolveIncludePath(
   includePath: string,
   currentFile: string,
   contentDir: string,
-): Promise<string | null> {
-  if (isUnsafeIncludePath(includePath)) return null;
+): Promise<string> {
+  if (isUnsafeIncludePath(includePath)) {
+    throw new Error(
+      `Invalid include path "${includePath}" in "${currentFile}". ` +
+        `Parent segments (".."), absolute paths, backslashes, schemes, and control characters are disallowed. ` +
+        `Use a path relative to the current file or content root, such as "partials/shared.md".`,
+    );
+  }
 
-  // try relative to current file first
   const relativeToFile = join(dirname(currentFile), includePath);
   if (await fileExists(relativeToFile)) return relativeToFile;
 
-  // fall back to contentDir
   const relativeToContent = join(contentDir, includePath);
   if (await fileExists(relativeToContent)) return relativeToContent;
 
-  return null;
+  throw new Error(
+    `Include not found: "${includePath}" in "${currentFile}".\n` +
+      `Tried:\n  - ${relativeToFile}\n  - ${relativeToContent}`,
+  );
 }
 
 /**
@@ -65,15 +72,6 @@ export async function processIncludes(
     lastIndex = match.index + fullMatch.length;
 
     const resolvedPath = await resolveIncludePath(includePath, currentFile, contentDir);
-
-    if (!resolvedPath) {
-      throw new Error(
-        `Include not found: "${includePath}" in "${currentFile}".\n` +
-          `Tried:\n` +
-          `  - ${join(dirname(currentFile), includePath)}\n` +
-          `  - ${join(contentDir, includePath)}`,
-      );
-    }
 
     if (stack.has(resolvedPath)) {
       throw new Error(
