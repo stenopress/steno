@@ -260,6 +260,83 @@ export function registerThemeTests(): void {
     }
   };
 
+  Deno.test("theme: reports a numeric version as requiring a string", async () => {
+    await withThemeFiles({ "theme.yaml": "name: Demo\nversion: 1.0\n" }, async (dir) => {
+      await assertRejects(() => Theme.loadFromDirectory(dir), Error, "quoted string");
+    });
+  });
+
+  for (const path of ["assets/style.css", "layouts/linked.tau", "scripts/loop"]) {
+    Deno.test(`theme: reports unsupported symlink ${path}`, async () => {
+      await withThemeFiles({}, async (dir) => {
+        const link = join(dir, path);
+        await Deno.mkdir(dirname(link), { recursive: true });
+        await Deno.symlink(path === "scripts/loop" ? dir : join(dir, "layouts/layout.tau"), link);
+        await assertRejects(() => Theme.loadFromDirectory(dir), Error, "symlink");
+      });
+    });
+  }
+
+  Deno.test("theme: reports an unreadable asset directory", async () => {
+    await withThemeFiles({ "assets/file.css": "body {}" }, async (dir) => {
+      const assets = join(dir, "assets");
+      await Deno.chmod(assets, 0);
+      try {
+        await assertRejects(() => Theme.loadFromDirectory(dir), Error, "Permission denied");
+      } finally {
+        await Deno.chmod(assets, 0o700);
+      }
+    });
+  });
+
+  Deno.test("theme: reports an unreadable child layout instead of using the base", async () => {
+    await withThemeFiles(
+      {
+        "base/layouts/layout.tau": "base",
+        "child/theme.yaml": "extends: ../base\n",
+        "child/layouts/layout.tau": "child",
+      },
+      async (dir) => {
+        const layout = join(dir, "child/layouts/layout.tau");
+        await Deno.chmod(layout, 0);
+        try {
+          await assertRejects(
+            () => Theme.loadFromDirectory(join(dir, "child")),
+            Error,
+            "Permission denied",
+          );
+        } finally {
+          await Deno.chmod(layout, 0o600);
+        }
+      },
+    );
+  });
+
+  Deno.test("theme: reports a missing configured component", async () => {
+    await withThemeFiles({ "theme.yaml": "components:\n  Card: missing.tau\n" }, async (dir) => {
+      await assertRejects(() => Theme.loadFromDirectory(dir), Error, "missing.tau");
+    });
+  });
+
+  for (const key of ["foo", "constructor", "toString", ""]) {
+    Deno.test(`theme: rejects undeclared schema key ${JSON.stringify(key)}`, () => {
+      assertThrows(
+        () =>
+          new Theme(
+            {
+              name: "test",
+              version: "1",
+              layouts: { layout: "" },
+              configSchema: { options: { type: "object", additionalProperties: false } },
+            },
+            { options: { [key]: true } },
+          ),
+        Error,
+        "property is not declared",
+      );
+    });
+  }
+
   for (const conflictingPath of ["scripts/b/init.js", "assets/init.js"]) {
     Deno.test(`theme: rejects a script output collision with ${conflictingPath}`, async () => {
       await withThemeFiles(

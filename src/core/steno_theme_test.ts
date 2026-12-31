@@ -1,5 +1,6 @@
-import { assertEquals, assertNotEquals } from "@std/assert";
-import { join } from "@std/path";
+import { assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
+import { join, toFileUrl } from "@std/path";
+import { bundledThemeSources } from "../theme/theme.ts";
 import { loadTheme, resolveThemeWatchDir } from "./steno_theme.ts";
 import { DiagnosticBag } from "./diagnostics.ts";
 import type { SiteConfig } from "../types.ts";
@@ -115,4 +116,20 @@ Deno.test({
 
     Deno.removeSync(tempDir, { recursive: true });
   },
+});
+
+Deno.test("loadTheme: reports a bundled directory theme failure", async () => {
+  const dir = await Deno.makeTempDir();
+  const name = "jsr:@steno/test-invalid";
+  bundledThemeSources[name] = toFileUrl(dir);
+  try {
+    await Deno.writeTextFile(join(dir, "theme.yaml"), "components:\n  Card: missing.tau\n");
+    const diagnostics = new DiagnosticBag();
+    assertEquals(await loadTheme(baseConfig({ theme: name }), diagnostics), undefined);
+    assertEquals(diagnostics.errors[0]?.code, "theme-load-failed");
+    assertStringIncludes(diagnostics.errors[0].message, "missing.tau");
+  } finally {
+    delete bundledThemeSources[name];
+    await Deno.remove(dir, { recursive: true });
+  }
 });

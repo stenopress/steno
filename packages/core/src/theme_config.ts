@@ -28,14 +28,10 @@ function valuesEqual(a: unknown, b: unknown): boolean {
   );
 }
 
-function validateFieldDeclaration(theme: string, field: ThemeConfigField, path: string): void {
+function validateField(theme: string, field: ThemeConfigField, value: unknown, path: string): void {
   if (field.type === undefined && field.oneOf === undefined && field.anyOf === undefined) {
     schemaError(theme, path, "must declare type, oneOf, or anyOf.");
   }
-}
-
-function validateField(theme: string, field: ThemeConfigField, value: unknown, path: string): void {
-  validateFieldDeclaration(theme, field, path);
 
   if (value === undefined) {
     if (field.required) configError(theme, path, "is required.");
@@ -141,8 +137,9 @@ function validateObject(
   validateThemeConfig(theme, field.properties ?? {}, value, path);
   if (field.additionalProperties === false) {
     const knownProps = field.properties ?? {};
-    const extra = Object.keys(value).find((k) => !(k in knownProps));
-    if (extra) configError(theme, `${path}.${extra}`, "property is not declared by the schema.");
+    const extra = Object.keys(value).find((k) => !Object.hasOwn(knownProps, k));
+    if (extra !== undefined)
+      configError(theme, `${path}.${extra}`, "property is not declared by the schema.");
   }
 }
 

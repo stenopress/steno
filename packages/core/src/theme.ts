@@ -105,20 +105,30 @@ export function mergeTheme(base: StenoTheme, overrides: Partial<StenoTheme>): St
   };
 }
 
+function readOptionalDirectory(dir: string): Deno.DirEntry[] {
+  let stat: Deno.FileInfo;
+  try {
+    stat = Deno.lstatSync(dir);
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return [];
+    throw error;
+  }
+  if (stat.isSymlink) throw new Error(`Unsupported theme symlink "${dir}".`);
+  if (!stat.isDirectory) throw new Error(`Theme path "${dir}" is not a directory.`);
+  return [...Deno.readDirSync(dir)];
+}
+
 function walkFiles(dir: string, visit: (fullPath: string, relPath: string) => void): void {
   const walk = (currentDir: string, relPrefix = "") => {
-    for (const entry of Deno.readDirSync(currentDir)) {
+    for (const entry of readOptionalDirectory(currentDir)) {
       const fullPath = join(currentDir, entry.name);
       const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      if (entry.isSymlink) throw new Error(`Unsupported theme symlink "${fullPath}".`);
       if (entry.isDirectory) walk(fullPath, relPath);
       else if (entry.isFile) visit(fullPath, relPath);
     }
   };
-  try {
-    if (Deno.statSync(dir).isDirectory) walk(dir);
-  } catch {
-    /* Asset and script directories are optional. */
-  }
+  walk(dir);
 }
 
 async function transpileScript(fullPath: string): Promise<string> {
@@ -215,7 +225,9 @@ export class Theme {
       throw new Error('A theme must have a non-empty "name".');
     }
     if (typeof themeData.version !== "string" || !themeData.version.trim()) {
-      throw new Error(`Theme "${themeData.name}" must have a non-empty "version".`);
+      throw new Error(
+        `Theme "${themeData.name}" must have a non-empty "version" as a quoted string.`,
+      );
     }
     if (!isRecord(themeData.layouts) || Object.keys(themeData.layouts).length === 0) {
       throw new Error(`Theme "${themeData.name}" declares no layouts - it needs at least one.`);
@@ -309,7 +321,7 @@ export class Theme {
 
     const metadata = Theme.loadMetadata(dir);
     const name = metadata.name || "unnamed";
-    const version = metadata.version || "1.0.0";
+    const version = metadata.version ?? "1.0.0";
 
     const { layouts, layoutPaths } = Theme.loadLayouts(dir);
     const { components, componentPaths } = Theme.loadComponents(dir, metadata.components);
@@ -426,19 +438,14 @@ export class Theme {
     const layouts: Record<string, string> = {};
     const layoutPaths: Record<string, string> = {};
     const layoutsDir = join(dir, "layouts");
-    try {
-      if (Deno.statSync(layoutsDir).isDirectory) {
-        for (const entry of Deno.readDirSync(layoutsDir)) {
-          if (entry.isFile && entry.name.endsWith(".tau")) {
-            const key = entry.name.slice(0, -".tau".length);
-            const fullPath = join(layoutsDir, entry.name);
-            layouts[key] = Deno.readTextFileSync(fullPath);
-            layoutPaths[key] = fullPath;
-          }
-        }
+    for (const entry of readOptionalDirectory(layoutsDir)) {
+      const fullPath = join(layoutsDir, entry.name);
+      if (entry.isSymlink) throw new Error(`Unsupported theme symlink "${fullPath}".`);
+      if (entry.isFile && entry.name.endsWith(".tau")) {
+        const key = entry.name.slice(0, -".tau".length);
+        layouts[key] = Deno.readTextFileSync(fullPath);
+        layoutPaths[key] = fullPath;
       }
-    } catch {
-      /* Layouts missing is fine */
     }
 
     return { layouts, layoutPaths };
@@ -463,7 +470,10 @@ export class Theme {
           components[capKey] = Deno.readTextFileSync(fullPath);
           componentPaths[capKey] = fullPath;
         } catch (err) {
-          console.error(`Failed to load component "${capKey}" from "${fullPath}":`, err);
+          throw new Error(
+            `Failed to load component "${capKey}" from "${fullPath}": ${errorMessage(err)}`,
+            { cause: err },
+          );
         }
       }
     }
