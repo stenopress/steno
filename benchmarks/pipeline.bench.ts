@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { marked } from "marked";
 import { parseFrontmatter } from "../src/utils/frontmatter.ts";
 import { render } from "../src/utils/tau.ts";
@@ -27,9 +27,6 @@ tags:
 ---
 ${largeBody}
 `;
-
-assertEquals(parseFrontmatter(pageTemplate).frontmatter.title, "Benchmark Post");
-assertEquals(parseFrontmatter(largePageTemplate).frontmatter.title, "Large Benchmark Post");
 
 const layoutTemplate = `
 <!DOCTYPE html>
@@ -87,6 +84,18 @@ async function runPagePipeline(markdown: string): Promise<string> {
     },
     components,
   });
+}
+
+for (const [template, title] of [
+  [pageTemplate, "Benchmark Post"],
+  [largePageTemplate, "Large Benchmark Post"],
+]) {
+  const { frontmatter } = parseFrontmatter(template);
+  assertEquals(frontmatter, { title, author: "Steno", tags: ["benchmark", "pipeline"] });
+  const html = await runPagePipeline(template);
+  assertStringIncludes(html, `<title>${title}</title>`);
+  assertStringIncludes(html, "<p>Steno</p>");
+  assertStringIncludes(html, "<span>benchmark</span><span>pipeline</span>");
 }
 
 Deno.bench(

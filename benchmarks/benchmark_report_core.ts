@@ -1,4 +1,4 @@
-import { relative, resolve } from "@std/path";
+import { relative, resolve, SEPARATOR } from "@std/path";
 
 /** Describes the checkout around `cwd`, without the files that the benchmarks generate. */
 export async function workingTree(
@@ -19,7 +19,7 @@ export async function workingTree(
     const root = await git("rev-parse", "--show-toplevel");
     const excluded = generatedFiles
       .filter((file) => file !== undefined)
-      .map((file) => relative(root, resolve(cwd, file)).replaceAll("\\", "/"))
+      .map((file) => relative(root, resolve(cwd, file)).replaceAll(SEPARATOR, "/"))
       // Git refuses a path outside the checkout, which can't change its state either.
       .filter((file) => !file.startsWith("../"))
       .map((file) => `:(top,literal,exclude)${file}`);
