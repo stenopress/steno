@@ -1,8 +1,8 @@
 :root {
   color-scheme: light dark;
-  --accent: #7760a9;
-  --accent-hover: #5f488f;
-  --accent-fg: #ffffff;
+  --accent: var(--accent-light, #7760a9);
+  --accent-hover: var(--accent-light-hover, #5f488f);
+  --accent-fg: var(--accent-light-fg, #ffffff);
   --paper: #f3f1eb;
   --surface: #ebe8e1;
   --ink: #201f1c;
@@ -100,15 +100,23 @@ summary:focus-visible {
   background: currentColor;
 }
 
-.site-nav ul {
+.site-nav > ul {
   display: flex;
   gap: 1.5rem;
+}
+
+.site-nav ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.site-nav a {
+.site-nav ul ul {
+  padding-inline-start: 0.6rem;
+}
+
+.site-nav a,
+.site-nav span {
   color: var(--muted);
   font-size: 0.68rem;
   text-decoration: none;
@@ -209,7 +217,7 @@ ol {
   padding-left: 1.35rem;
 }
 
-li + li {
+.content-wrapper li + li {
   margin-top: 0.3rem;
 }
 
@@ -264,6 +272,10 @@ th,
 td {
   padding: 0.7rem 0.5rem;
   border-bottom: 1px solid var(--line);
+}
+
+th:where(:not([align])),
+td:where(:not([align])) {
   text-align: left;
 }
 
@@ -400,7 +412,7 @@ mark {
     min-height: 4.5rem;
   }
 
-  .site-nav ul {
+  .site-nav > ul {
     gap: 1rem;
   }
 

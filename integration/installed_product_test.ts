@@ -348,7 +348,7 @@ Deno.test({
       const html = await Deno.readTextFile(join(site, "dist", "index.html"));
       assertStringIncludes(html, "Installed build works");
       assertStringIncludes(html, 'class="site-header"');
-      assertStringIncludes(html, "--accent: #123456");
+      assertStringIncludes(html, "--accent-light: #123456");
       const stylesheet = html.match(/href="\/assets\/(style\.[a-f0-9]+\.css)"/)?.[1];
       assert(stylesheet, "inherited layout should reference the copied stylesheet");
       assert((await Deno.stat(join(site, "dist", "assets", stylesheet))).isFile);

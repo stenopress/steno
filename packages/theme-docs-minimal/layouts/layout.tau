@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en" style="
-  {#if theme.accent}--accent: {theme.accent};{/if}
-  {#if theme.accentHover}--accent-hover: {theme.accentHover};{/if}
-  {#if theme.accentFg}--accent-fg: {theme.accentFg};{/if}
+  {#if theme.accent}--accent-light: {theme.accent};{/if}
+  {#if theme.accentHover}--accent-light-hover: {theme.accentHover};{/if}
+  {#if theme.accentFg}--accent-light-fg: {theme.accentFg};{/if}
   {#if theme.accentDark}--accent-dark: {theme.accentDark};{/if}
   {#if theme.accentDarkHover}--accent-dark-hover: {theme.accentDarkHover};{/if}
   {#if theme.accentDarkFg}--accent-dark-fg: {theme.accentDarkFg};{/if}
@@ -17,7 +17,7 @@
   <body>
     <aside class="sidebar">
       <div class="sidebar-header">
-        <a class="sidebar-brand" href="/" aria-label={site.title}>
+        <a class="sidebar-brand" href="/">
           <span>{#if site.title}{site.title}{:else}Documentation{/if}</span>
         </a>
         <span class="sidebar-kicker">Documentation</span>
@@ -26,41 +26,23 @@
       <nav class="sidebar-nav" aria-label="Documentation navigation">
         <ul>
           {#if site.navigation}
-          {#each site.navigation as item}
-            <li class="nav-item">
-              {#if item.url}
-                <a href={item.url} class="nav-link">{item.title}</a>
+            {#each navigationRows(site.navigation) as row}
+              {#if row.closing}
+                </ul></li>
               {:else}
-                <span class="nav-group-title">{item.title}</span>
-              {/if}
-              {#if item.children && item.children.length}
-                <ul class="nav-sub">
-                  {#each item.children as child}
-                    <li class="nav-item-child">
-                      {#if child.url}
-                        <a href={child.url} class="nav-link">{child.title}</a>
-                      {:else}
-                        <span class="nav-group-title-sub">{child.title}</span>
-                      {/if}
-                      {#if child.children && child.children.length}
-                        <ul class="nav-sub-sub">
-                          {#each child.children as grandchild}
-                            <li class="nav-item-grandchild">
-                              {#if grandchild.url}
-                                <a href={grandchild.url} class="nav-link">{grandchild.title}</a>
-                              {:else}
-                                <span class="nav-text-grandchild">{grandchild.title}</span>
-                              {/if}
-                            </li>
-                          {/each}
-                        </ul>
-                      {/if}
+                <li class="{row.depth === 0 ? 'nav-item' : row.depth === 1 ? 'nav-item-child' : 'nav-item-grandchild'}">
+                  {#if row.item.url}
+                    <a href="{row.item.url}" class="nav-link">{row.item.title}</a>
+                  {:else}
+                    <span class="{row.depth === 0 ? 'nav-group-title' : row.depth === 1 ? 'nav-group-title-sub' : 'nav-text-grandchild'}">{row.item.title}</span>
+                  {/if}
+                  {#if row.item.children?.length}
+                    <ul class="{row.depth === 0 ? 'nav-sub' : 'nav-sub-sub'}">
+                  {:else}
                     </li>
-                  {/each}
-                </ul>
+                  {/if}
               {/if}
-            </li>
-          {/each}
+            {/each}
           {/if}
         </ul>
       </nav>
