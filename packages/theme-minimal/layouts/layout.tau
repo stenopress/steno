@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en" style="
-  {#if theme.accent}--accent: { theme.accent };{/if}
-  {#if theme.accentHover}--accent-hover: { theme.accentHover };{/if}
-  {#if theme.accentFg}--accent-fg: { theme.accentFg };{/if}
+  {#if theme.accent}--accent-light: { theme.accent };{/if}
+  {#if theme.accentHover}--accent-light-hover: { theme.accentHover };{/if}
+  {#if theme.accentFg}--accent-light-fg: { theme.accentFg };{/if}
   {#if theme.accentDark}--accent-dark: { theme.accentDark };{/if}
   {#if theme.accentDarkHover}--accent-dark-hover: { theme.accentDarkHover };{/if}
   {#if theme.accentDarkFg}--accent-dark-fg: { theme.accentDarkFg };{/if}
@@ -21,8 +21,18 @@
         {#if site.navigation}
           <nav class="site-nav">
             <ul>
-              {#each site.navigation as item}
-                <li><a href={item.url}>{ item.title }</a></li>
+              {#each navigationRows(site.navigation) as row}
+                {#if row.closing}
+                  </ul></li>
+                {:else}
+                  <li>
+                    {#if row.item.url}
+                      <a href="{row.item.url}">{row.item.title}</a>
+                    {:else}
+                      <span>{row.item.title}</span>
+                    {/if}
+                    {#if row.item.children?.length}<ul>{:else}</li>{/if}
+                {/if}
               {/each}
             </ul>
           </nav>

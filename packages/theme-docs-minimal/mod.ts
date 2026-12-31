@@ -5,6 +5,7 @@
  */
 
 import type { StenoTheme, ThemeConfigField } from "@steno/steno";
+import functions from "./functions.ts";
 
 // fetch() works universally: file:// for local/bundled imports,
 // https:// for direct JSR imports (jsr:@steno/theme-docs-minimal@x.y.z).
@@ -28,6 +29,7 @@ const theme: StenoTheme = {
   name: "docs-minimal",
   version: "0.15.0",
   layouts: { layout },
+  functions,
   assets: {
     "style.css": new URL("./assets/style.css", import.meta.url),
   },
