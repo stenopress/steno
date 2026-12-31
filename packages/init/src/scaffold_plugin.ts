@@ -4,7 +4,7 @@
  * @module
  */
 
-import { join } from "@std/path";
+import { join, resolve, toFileUrl } from "@std/path";
 import { c, checkOverwrite, heading, paint } from "./onboarding.ts";
 
 /** Options accepted by {@link scaffoldPlugin}. */
@@ -32,6 +32,23 @@ function toPascalCase(value: string): string {
   return camel.charAt(0).toUpperCase() + camel.slice(1);
 }
 
+// Words a module cannot use as a function name.
+const RESERVED_WORDS = new Set(
+  (
+    "arguments await break case catch class const continue debugger default delete do else enum " +
+    "eval export extends false finally for function if implements import in instanceof interface " +
+    "let new null package private protected public return static super switch this throw true try " +
+    "typeof var void while with yield"
+  ).split(" "),
+);
+
+/** The plugin name in a form that gives valid TypeScript names. */
+function toCodeName(pluginName: string): string {
+  return /^\d/.test(pluginName) || RESERVED_WORDS.has(pluginName)
+    ? `plugin-${pluginName}`
+    : pluginName;
+}
+
 /**
  * Scaffolds a minimal, working Steno plugin: a `mod.ts` default-exporting
  * a factory function that returns a `StenoPlugin`, plus a starter test —
@@ -43,8 +60,9 @@ function toPascalCase(value: string): string {
  */
 export function scaffoldPlugin(name: string, options: PluginScaffoldOptions = {}): void {
   const pluginName = toIdentifier(name);
-  const factoryName = toCamelCase(pluginName);
-  const optionsTypeName = `${toPascalCase(pluginName)}Options`;
+  const codeName = toCodeName(pluginName);
+  const factoryName = toCamelCase(codeName);
+  const optionsTypeName = `${toPascalCase(codeName)}Options`;
   const root = options.targetDir ?? join(Deno.cwd(), pluginName);
   const modPath = join(root, "mod.ts");
   const testPath = join(root, "mod_test.ts");
@@ -191,6 +209,7 @@ deno task test
   console.log(`${paint(c.purpleBold, "◆")} ${paint(c.whiteBold, "Plugin scaffolded!")}`);
   console.log();
   console.log(`  Point a site at it (see README.md for the full config):`);
-  console.log(`  ${paint(c.cyanBold, `plugins:\n    - package: file://${root}/mod.ts`)}`);
+  const modUrl = toFileUrl(resolve(modPath)).href;
+  console.log(`  ${paint(c.cyanBold, `plugins:\n    - package: ${modUrl}`)}`);
   console.log();
 }

@@ -4,8 +4,9 @@
  * @module
  */
 
-import { join } from "@std/path";
+import { isAbsolute, join, relative, SEPARATOR, toFileUrl } from "@std/path";
 import { c, checkOverwrite, heading, paint } from "./onboarding.ts";
+import { toYamlString } from "./prompt_input.ts";
 
 /** Options accepted by {@link scaffoldTheme}. */
 export interface ThemeScaffoldOptions {
@@ -23,6 +24,15 @@ function toIdentifier(name: string): string {
   return slug || "my-theme";
 }
 
+/** The `theme` value for a site in the working directory that uses the theme in `root`. */
+function toThemeValue(root: string): string {
+  const path = relative(Deno.cwd(), root).replaceAll(SEPARATOR, "/");
+  // On Windows no relative path leads to another drive.
+  if (isAbsolute(path)) return toYamlString(toFileUrl(path).href);
+  const local = path.startsWith("../") ? path : `./${path}`;
+  return /^[\w./-]+$/.test(local) ? local : toYamlString(local);
+}
+
 /**
  * Scaffolds a minimal, working Steno theme: a `mod.ts` exporting a
  * `StenoTheme`, one Tau layout, and one stylesheet — the same shape as
@@ -34,6 +44,7 @@ function toIdentifier(name: string): string {
 export function scaffoldTheme(name: string, options: ThemeScaffoldOptions = {}): void {
   const themeName = toIdentifier(name);
   const root = options.targetDir ?? join(Deno.cwd(), themeName);
+  const themeValue = toThemeValue(root);
   const modPath = join(root, "mod.ts");
   const denoJsonPath = join(root, "deno.json");
   const layoutPath = join(root, "layouts", "layout.tau");
@@ -157,7 +168,7 @@ A Steno theme scaffolded with \`deno run -A jsr:@steno/init/create-theme\`.
 Point a site's \`config.yml\` at this theme by local path while developing:
 
 \`\`\`yaml
-theme: ./${themeName}
+theme: ${themeValue}
 \`\`\`
 
 \`steno dev\` watches a local theme's directory and reloads on change.
@@ -177,6 +188,6 @@ Once published, reference it by package specifier instead, e.g.
   console.log();
   console.log(`${paint(c.purpleBold, "◆")} ${paint(c.whiteBold, "Theme scaffolded!")}`);
   console.log();
-  console.log(`  Point a site at it: ${paint(c.cyanBold, `theme: ./${themeName}`)}`);
+  console.log(`  Point a site at it: ${paint(c.cyanBold, `theme: ${themeValue}`)}`);
   console.log();
 }
