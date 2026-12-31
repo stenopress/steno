@@ -14,17 +14,17 @@ function makeContentDir(files: Record<string, string>): string {
 
 Deno.test("includes: resolves path relative to current file", async () => {
   const dir = makeContentDir({
-    "index.md": `Hello\n{@include "partials/cta.md"}\nWorld`,
-    "partials/cta.md": `Sign up today!`,
+    "blog/partials/cta.md": `Sign up today!`,
+    "partials/cta.md": `Subscribe!`,
   });
 
   const result = await processIncludes(
     `Hello\n{@include "partials/cta.md"}\nWorld`,
-    join(dir, "index.md"),
+    join(dir, "blog", "post.md"),
     dir,
   );
 
-  assertStringIncludes(result, "Sign up today!");
+  assertEquals(result, "Hello\nSign up today!\nWorld");
   Deno.removeSync(dir, { recursive: true });
 });
 
@@ -64,15 +64,11 @@ Deno.test("includes: throws on circular include", async () => {
     "b.md": `{@include "a.md"}`,
   });
 
-  let threw = false;
-  try {
-    await processIncludes(`{@include "a.md"}`, join(dir, "index.md"), dir);
-  } catch (e) {
-    threw = true;
-    assertStringIncludes((e as Error).message, "Circular include");
-  }
-
-  assertEquals(threw, true);
+  await assertRejects(
+    () => processIncludes(`{@include "a.md"}`, join(dir, "index.md"), dir),
+    Error,
+    "Circular include",
+  );
   Deno.removeSync(dir, { recursive: true });
 });
 
@@ -81,16 +77,11 @@ Deno.test("includes: throws with clear message when file not found", async () =>
     "index.md": `{@include "nonexistent.md"}`,
   });
 
-  let threw = false;
-  try {
-    await processIncludes(`{@include "nonexistent.md"}`, join(dir, "index.md"), dir);
-  } catch (e) {
-    threw = true;
-    assertStringIncludes((e as Error).message, "Include not found");
-    assertStringIncludes((e as Error).message, "nonexistent.md");
-  }
-
-  assertEquals(threw, true);
+  await assertRejects(
+    () => processIncludes(`{@include "nonexistent.md"}`, join(dir, "index.md"), dir),
+    Error,
+    'Include not found: "nonexistent.md"',
+  );
   Deno.removeSync(dir, { recursive: true });
 });
 

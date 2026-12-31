@@ -7,7 +7,6 @@ const INCLUDE_PATTERN_SOURCE = String.raw`\{@include\s+"([^"]+)"\}`;
 function isUnsafeIncludePath(includePath: string): boolean {
   return (
     isAbsolute(includePath) ||
-    includePath.startsWith("/") ||
     includePath.includes("\\") ||
     includePath.split("/").includes("..") ||
     /^[A-Za-z][A-Za-z\d+.-]*:/.test(includePath) ||
