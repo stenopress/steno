@@ -96,7 +96,7 @@ export default theme;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{#if title}{ title }{:else}{ site.title }{/if}</title>
-    {#if description}<meta name="description" content={description} />{/if}
+    {#if description}<meta name="description" content="{description}" />{/if}
     <link rel="stylesheet" href="/assets/{ assets?.['style.css'] }" />
   </head>
   <body>

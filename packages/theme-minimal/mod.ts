@@ -5,6 +5,7 @@
  */
 
 import type { StenoTheme } from "@steno/steno";
+import functions from "./functions.ts";
 
 // fetch() works universally: file:// for local/bundled imports,
 // https:// for direct JSR imports (jsr:@steno/theme-minimal@x.y.z).
@@ -15,6 +16,15 @@ const theme: StenoTheme = {
   name: "minimal",
   version: "0.15.0",
   layouts: { layout },
+  functions,
+  configSchema: {
+    accent: { type: "string" },
+    accentHover: { type: "string" },
+    accentFg: { type: "string" },
+    accentDark: { type: "string" },
+    accentDarkHover: { type: "string" },
+    accentDarkFg: { type: "string" },
+  },
   assets: {
     "style.css": new URL("./assets/style.css", import.meta.url),
   },
