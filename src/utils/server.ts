@@ -1,5 +1,6 @@
 import { contentType } from "@std/media-types";
-import { basename, dirname, extname, join, relative, resolve } from "@std/path";
+import * as nativePath from "@std/path";
+import { dirname, extname, join, resolve } from "@std/path";
 import { isPathInsideOrEqual, isOutputSibling } from "./fs.ts";
 import { buildError, changeDetected, devServerReady } from "./output.ts";
 import { errorMessage } from "./text.ts";
@@ -41,20 +42,21 @@ const MAX_PORT = 65535;
  * completed build. In zero-config mode the project root itself is watched,
  * which means those siblings must be ignored alongside the final output.
  */
-export function isTransactionalOutputPath(path: string, outputDir: string): boolean {
-  const absoluteOutput = resolve(outputDir);
-  const absolutePath = resolve(path);
-  if (isPathInsideOrEqual(absolutePath, absoluteOutput)) return true;
-
-  const outputParent = dirname(absoluteOutput);
-  const relativePath = relative(outputParent, absolutePath);
-  if (relativePath === "" || relativePath.startsWith("..") || relativePath.startsWith("/")) {
-    return false;
+export function isTransactionalOutputPath(
+  path: string,
+  outputDir: string,
+  paths = nativePath,
+): boolean {
+  const absoluteOutput = paths.resolve(outputDir);
+  let outputName = paths.basename(absoluteOutput);
+  let [firstSegment] = paths
+    .relative(paths.dirname(absoluteOutput), path)
+    .split(paths.SEPARATOR, 1);
+  if (paths.SEPARATOR === "\\") {
+    firstSegment = firstSegment.toLowerCase();
+    outputName = outputName.toLowerCase();
   }
-
-  const firstSegment = relativePath.replaceAll("\\", "/").split("/")[0];
-  const outputName = basename(absoluteOutput);
-  return isOutputSibling(firstSegment, outputName);
+  return firstSegment === outputName || isOutputSibling(firstSegment, outputName);
 }
 
 type PortAvailabilityCheck = (port: number) => boolean | Promise<boolean>;
@@ -188,9 +190,13 @@ function getContentType(filePath: string): string {
 export function createDevServerHandler(outputDir: string): {
   handler: (req: Request, info?: Deno.ServeHandlerInfo) => Promise<Response>;
   broadcastReload: () => void;
+  setOutputDir: (dir: string) => void;
 } {
   const state: DevServerState = { clients: new Set() };
-  const staticHandler = createStaticHandler(outputDir, true);
+  let staticHandler = createStaticHandler(outputDir, true);
+  const setOutputDir = (dir: string) => {
+    staticHandler = createStaticHandler(dir, true);
+  };
 
   const broadcastReload = () => {
     for (const client of state.clients) {
@@ -244,7 +250,7 @@ export function createDevServerHandler(outputDir: string): {
     );
   };
 
-  return { handler, broadcastReload };
+  return { handler, broadcastReload, setOutputDir };
 }
 
 /** Creates a preview-server handler for static files. */
@@ -319,13 +325,16 @@ export async function processWatchEvents(
   };
 
   for await (const event of events) {
-    if (event.kind !== "modify" && event.kind !== "create" && event.kind !== "remove") {
-      continue;
-    }
+    if (!["modify", "create", "remove", "rename"].includes(event.kind)) continue;
     const relevantPaths = event.paths.filter(
       (path) =>
         !isTransactionalOutputPath(path, options.outputDir) &&
-        !ignoredPaths.some((ignoredPath) => isPathInsideOrEqual(path, ignoredPath)),
+        !ignoredPaths.some(
+          (ignoredPath) =>
+            isPathInsideOrEqual(path, ignoredPath) ||
+            // The first cache write may also create .steno alongside the watched config.
+            (event.kind === "create" && path === dirname(ignoredPath)),
+        ),
     );
     if (event.paths.length > 0 && relevantPaths.length === 0) {
       continue;
@@ -344,7 +353,6 @@ export async function processWatchEvents(
   await rebuildChain;
 }
 
-/** Serves the built site and rebuilds on filesystem changes. */
 export async function filterExistingWatchPaths(paths: string[]): Promise<string[]> {
   const existing: string[] = [];
   for (const path of paths) {
@@ -375,7 +383,7 @@ export async function resolveWatchComparisonPath(path: string): Promise<string> 
 }
 
 export async function startDevServer(
-  outputDir: string,
+  outputDir: string | (() => string),
   buildFn: (changedPaths?: string[]) => void | Promise<void>,
   watchDirs: string | string[] = "content",
   ignoredPaths: string[] = [],
@@ -383,30 +391,46 @@ export async function startDevServer(
   // Loopback-only by default: dev server serves unpublished content.
   hostname: string = "127.0.0.1",
 ): Promise<void> {
-  const { handler, broadcastReload } = createDevServerHandler(outputDir);
-
-  await buildFn();
-
   const requestedWatchDirs = Array.isArray(watchDirs) ? watchDirs : [watchDirs];
   const dirsToWatch = await filterExistingWatchPaths(requestedWatchDirs);
   if (!dirsToWatch.length) {
     throw new Error("No existing paths are available for the dev server to watch.");
   }
-  const watcher = Deno.watchFs(dirsToWatch);
+  using watcher = Deno.watchFs(dirsToWatch);
+  await buildFn();
+
+  const currentOutput = () => (typeof outputDir === "string" ? outputDir : outputDir());
+  let served = currentOutput();
+  const { handler, broadcastReload, setOutputDir } = createDevServerHandler(served);
   const port = await findAvailablePort(preferredPort, { hostname });
 
   Deno.serve({ port, hostname, handler });
 
   devServerReady(port, preferredPort, hostname);
 
-  // After buildFn(), so ignored paths exist to realpath (see resolveWatchComparisonPath).
-  const resolvedOutputDir = await resolveWatchComparisonPath(outputDir);
-  const resolvedIgnoredPaths = await Promise.all(ignoredPaths.map(resolveWatchComparisonPath));
-
+  let resolvedOutput = await resolveWatchComparisonPath(served);
+  let building = false;
   await processWatchEvents(watcher, {
-    outputDir: resolvedOutputDir,
-    ignoredPaths: resolvedIgnoredPaths,
-    buildFn,
+    get outputDir() {
+      // A new transaction emits events before it is safe to serve its output.
+      const output = currentOutput();
+      return building && output !== served ? output : resolvedOutput;
+    },
+    ignoredPaths: await Promise.all(ignoredPaths.map(resolveWatchComparisonPath)),
+    async buildFn(paths) {
+      building = true;
+      try {
+        await buildFn(paths);
+        const next = currentOutput();
+        if (next !== served) {
+          resolvedOutput = await resolveWatchComparisonPath(next);
+          setOutputDir(next);
+          served = next;
+        }
+      } finally {
+        building = false;
+      }
+    },
     broadcastReload,
   });
 }

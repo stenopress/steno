@@ -49,6 +49,7 @@ async function writeFixture(root: string): Promise<void> {
         },
       }),
     );
+    await write(`${rootPath}/theme.yaml`, `name: "${themeName}"\nversion: "${stenoVersion}"\n`);
     await write(`${rootPath}/mod.ts`, `export default { version: "${stenoVersion}" };\n`);
     await write(`${rootPath}/README.md`, `theme: jsr:@steno/theme-${themeName}@^${stenoVersion}\n`);
   }
@@ -123,6 +124,22 @@ Deno.test("release version check requires theme transitive dependency exclusions
     assertEquals(failures.length, 1);
     assertStringIncludes(failures[0], "packages/theme-minimal/deno.json");
     assertStringIncludes(failures[0], "minimumDependencyAge.exclude");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("release version check reports stale theme metadata", async () => {
+  const root = await Deno.makeTempDir({ prefix: "steno_release_version_" });
+  try {
+    await writeFixture(root);
+    await Deno.writeTextFile(
+      join(root, "packages/theme-minimal/theme.yaml"),
+      'name: "minimal"\nversion: "0.12.0"\n',
+    );
+    const failures = await checkReleaseVersions(root, tauVersion);
+    assertEquals(failures.length, 1);
+    assertStringIncludes(failures[0], "packages/theme-minimal/theme.yaml");
   } finally {
     await Deno.remove(root, { recursive: true });
   }

@@ -110,7 +110,7 @@ export function resolveGlobals(config: SiteConfig): Record<string, unknown> | un
   return config.globals ?? config.custom?.globals;
 }
 
-function getBlockedPluginReason(
+export function getBlockedPluginReason(
   packageName: string,
   policy: ResolvedPluginSourcePolicy,
 ): string | null {

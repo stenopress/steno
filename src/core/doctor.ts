@@ -1,5 +1,6 @@
-import { resolvePluginSourcePolicy, resolveTheme } from "./config.ts";
+import { getBlockedPluginReason, resolvePluginSourcePolicy, resolveTheme } from "./config.ts";
 import { resolveProject } from "./project.ts";
+import { resolveThemeWatchDir } from "./steno_theme.ts";
 import { join } from "@std/path";
 import { c, fail, info, ok, success, warn } from "../utils/output.ts";
 import {
@@ -114,10 +115,12 @@ export async function runDoctor(configPath: string): Promise<boolean> {
     hasErrors = true;
   }
 
+  const outputDir = config.output || "dist";
+
   // Same paths collectMarkdownPages excludes during a real build.
   const scanIgnorePaths = resolveMarkdownScanIgnorePaths(
     contentDir,
-    config.output,
+    outputDir,
     resolvePublicDir(contentDir, config.publicDir),
   );
 
@@ -137,7 +140,6 @@ export async function runDoctor(configPath: string): Promise<boolean> {
   }
 
   // Output directory
-  const outputDir = config.output || "dist";
   if (pathIs(outputDir, "isDirectory")) {
     info(`Output directory exists (${outputDir}/)`);
   } else {
@@ -156,13 +158,12 @@ export async function runDoctor(configPath: string): Promise<boolean> {
   const themeName = resolveTheme(config);
   if (themeName) {
     ok(`Theme declared (${themeName})`);
-    // warn on local path themes
-    if (themeName.startsWith(".") || themeName.startsWith("/")) {
-      const themeDir = themeName.startsWith(".") ? join(Deno.cwd(), themeName) : themeName;
-      if (pathIs(themeDir, "isDirectory")) {
-        ok(`Local theme directory found`);
+    const localTheme = resolveThemeWatchDir(config);
+    if (localTheme) {
+      if (pathIs(localTheme, "isDirectory") || pathIs(localTheme, "isFile")) {
+        ok(`Local theme found`);
       } else {
-        fail(`Local theme directory not found: "${themeDir}"`);
+        fail(`Local theme not found: "${localTheme}"`);
         hasErrors = true;
       }
     }
@@ -229,13 +230,9 @@ export async function runDoctor(configPath: string): Promise<boolean> {
       const pkg = typeof entry === "string" ? entry : entry.package;
       const isolated = typeof entry === "object" && entry.mode === "isolated";
       const execution = isolated ? "isolated, subprocess" : "trusted, in-process";
-      if (
-        !pkg.startsWith("jsr:") &&
-        !pkg.startsWith("npm:") &&
-        !pkg.startsWith("file://") &&
-        !pkg.startsWith("https://")
-      ) {
-        fail(`Plugin "${pkg}" has an unsupported specifier format`);
+      const blockedReason = getBlockedPluginReason(pkg, sourcePolicy);
+      if (blockedReason) {
+        fail(`Blocked plugin source "${pkg}": ${blockedReason}`);
         hasErrors = true;
       } else {
         ok(`Plugin ${pkg} (${execution})`);
