@@ -4,13 +4,13 @@ import { buildRedirects } from "./redirects.ts";
 import { fileExistsSync as fileExists } from "../utils/fs.ts";
 
 Deno.test({
-  name: "redirects: writes meta-refresh html file",
+  name: "redirects: writes meta-refresh html for a two-dot-prefixed path",
   permissions: { read: true, write: true },
   fn: () => {
     const tempDir = Deno.makeTempDirSync();
-    buildRedirects(tempDir, { "/old": "/new" }, false);
+    buildRedirects(tempDir, { "/..old": "/new" }, false);
 
-    const html = Deno.readTextFileSync(join(tempDir, "old.html"));
+    const html = Deno.readTextFileSync(join(tempDir, "..old.html"));
     assertStringIncludes(html, `content="0; url=/new"`);
     assertStringIncludes(html, `<link rel="canonical" href="/new"`);
     assertStringIncludes(html, `<a href="/new">`);

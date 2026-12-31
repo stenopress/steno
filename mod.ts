@@ -4,10 +4,12 @@
  * @module
  */
 
+import { StenoDiagnosticError } from "./src/core/diagnostics.ts";
 import { DoctorError, runStenoCli } from "./src/core/steno_cli.ts";
 import { printHelp } from "./src/utils/cli.ts";
 import { buildError } from "./src/utils/output.ts";
 import { formatTauError, TauError } from "./src/utils/tau_error.ts";
+import { errorMessage } from "./src/utils/text.ts";
 
 /** The main site generator class. */
 export { Steno } from "./src/core/steno.ts";
@@ -64,11 +66,11 @@ async function runCli(): Promise<void> {
   } catch (error) {
     if (error instanceof DoctorError) Deno.exit(1);
     buildError(
-      error instanceof TauError
-        ? formatTauError(error)
-        : error instanceof Error
-          ? error.message
-          : String(error),
+      error instanceof StenoDiagnosticError
+        ? "See diagnostics above."
+        : error instanceof TauError
+          ? formatTauError(error)
+          : errorMessage(error),
     );
     printHelp();
     Deno.exit(1);
