@@ -63,6 +63,8 @@ Plain content.
 `,
       );
 
+      Deno.mkdirSync(join(tempDir, ".dist.steno-backup"));
+      Deno.writeTextFileSync(join(tempDir, ".dist.steno-backup", "old.md"), "# Old");
       const project = await resolveProject(configPath, tempDir);
       assertEquals(project.mode, "single-file");
       assertEquals(project.config.title, "Welcome");

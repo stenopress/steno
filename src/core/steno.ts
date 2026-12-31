@@ -268,7 +268,7 @@ export class Steno {
     await this.initPromise;
     const project = await this.runtimeLoadingPromise;
     disposeIsolatedPlugins(this.plugins);
-    const outputDir = project.config.output ?? "dist";
+    const outputDir = project.config.output || "dist";
 
     await startPreviewServer(outputDir, port);
   }

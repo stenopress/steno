@@ -14,7 +14,7 @@ interface TestFixture {
   outputDir: string;
   configPath: string;
   cleanup: () => void;
-  writeConfig: (extra?: string) => void;
+  writeConfig: (extra?: string, output?: string) => void;
   writePage: (relPath: string, content: string) => void;
   writeTheme: (
     layouts?: Record<string, string>,
@@ -37,10 +37,10 @@ function createFixture(): TestFixture {
     outputDir,
     configPath,
     cleanup: () => Deno.removeSync(tempDir, { recursive: true }),
-    writeConfig: (extra = "") => {
+    writeConfig: (extra = "", output = outputDir) => {
       Deno.writeTextFileSync(
         configPath,
-        `title: "Test"\ndescription: ""\nauthor: ""\ncontentDir: "${contentDir}"\noutput: "${outputDir}"\n${extra}`,
+        `title: "Test"\ndescription: ""\nauthor: ""\ncontentDir: "${contentDir}"\noutput: "${output}"\n${extra}`,
       );
     },
     writePage: (relPath, content) => {
@@ -116,6 +116,114 @@ export async function trackLayoutRenders(steno: Steno, rendered: string[]): Prom
 // tests
 
 export function registerBuildTests(): void {
+  Deno.test("build: public copying skips nested output and transaction files", async () => {
+    const f = createFixture();
+    try {
+      const output = join(f.contentDir, "public", "dist");
+      f.writeConfig("", output);
+      f.writePage("index.md", "# Source");
+      f.writePage("public/asset.txt", "asset");
+      f.writePage("public/dist/old.txt", "previous");
+      await new Steno(f.configPath, false).build();
+      assertEquals([...Deno.readDirSync(output)].map(({ name }) => name).sort(), [
+        "asset.txt",
+        "index.html",
+      ]);
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  Deno.test({
+    name: "build: rejects a linked output without replacing the link or its target",
+    ignore: Deno.build.os === "windows",
+    fn: async () => {
+      const f = createFixture();
+      try {
+        f.writeConfig();
+        f.writePage("index.md", "# Source");
+        const target = join(f.tempDir, "real");
+        Deno.mkdirSync(target);
+        Deno.writeTextFileSync(join(target, "index.html"), "original");
+        Deno.symlinkSync(target, f.outputDir);
+        await assertRejects(() => new Steno(f.configPath, false).build(), Error, "symlink");
+        assertEquals(Deno.readLinkSync(f.outputDir), target);
+        assertEquals(Deno.readTextFileSync(join(target, "index.html")), "original");
+        assertEquals(Deno.readTextFileSync(join(f.contentDir, "index.md")), "# Source");
+      } finally {
+        f.cleanup();
+      }
+    },
+  });
+
+  Deno.test({
+    name: "build: warns for public symlinks and copies regular files",
+    ignore: Deno.build.os === "windows",
+    fn: async () => {
+      const f = createFixture();
+      const warn = console.warn;
+      const warnings: string[] = [];
+      try {
+        f.writeConfig();
+        f.writePage("index.md", "# Source");
+        f.writePage("public/icons/icon.svg", "<svg/>");
+        Deno.symlinkSync("icon.svg", join(f.contentDir, "public/icons/link.svg"));
+        console.warn = (message) => warnings.push(message);
+        await new Steno(f.configPath, false).build();
+        assertStringIncludes(warnings.join("\n"), "icons/link.svg");
+        assertEquals(fileExists(join(f.outputDir, "icons/link.svg")), false);
+        assertEquals(Deno.readTextFileSync(join(f.outputDir, "icons/icon.svg")), "<svg/>");
+      } finally {
+        console.warn = warn;
+        f.cleanup();
+      }
+    },
+  });
+
+  Deno.test("build: nested output ignores transaction directories during discovery", async () => {
+    const f = createFixture();
+    try {
+      const output = join(f.contentDir, "dist");
+      f.writeConfig("", output);
+      f.writePage("index.md", "# Source");
+      f.writePage("public/readme.md", "download");
+      f.writePage("dist/readme.md", "prior download");
+      f.writePage(".dist.steno-backup/readme.md", "# Old");
+      f.writePage(".dist.steno-backup.retired-old/readme.md", "# Retired");
+      f.writePage(".dist.steno-stage-other/readme.md", "# Concurrent");
+      f.writePage("dist-notes.md", "# Notes");
+      const rendered: string[] = [];
+      await new Steno(f.configPath, false, {
+        beforeBuild: ({ output }) => Deno.writeTextFileSync(join(output!, "hook.md"), "# Hook"),
+        afterPage: ({ path }) => {
+          rendered.push(path);
+        },
+      }).build();
+      assertEquals(rendered.sort(), [join(output, "dist-notes.html"), join(output, "index.html")]);
+      assertEquals(Deno.readTextFileSync(join(output, "readme.md")), "download");
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  Deno.test("preview: empty output looks for the default build directory", async () => {
+    const f = createFixture();
+    const cwd = Deno.cwd();
+    try {
+      Deno.chdir(f.tempDir);
+      f.writeConfig("", "");
+      f.writePage("index.md", "# Source");
+      const site = new Steno(f.configPath, false);
+      await site.build();
+      assertStringIncludes(Deno.readTextFileSync(join(f.outputDir, "index.html")), "Source");
+      Deno.renameSync(f.outputDir, "offline");
+      await assertRejects(() => site.preview(), Error, 'Preview output not found at "dist"');
+    } finally {
+      Deno.chdir(cwd);
+      f.cleanup();
+    }
+  });
+
   Deno.test("build: recovers malformed and incompatible caches", async () => {
     const f = createFixture();
     try {

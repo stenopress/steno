@@ -95,13 +95,14 @@ export function registerOutputTransactionTests(): void {
       const script = `
         const { beginOutputTransaction } = await import(${JSON.stringify(moduleUrl)});
         const transaction = beginOutputTransaction(${JSON.stringify(outputDir)});
+        console.log(transaction.stagingDir);
         Deno.renameSync(transaction.outputDir, transaction.backupDir);
         Deno.exit(137);
       `;
       try {
         const result = await new Deno.Command(Deno.execPath(), {
           args: ["eval", script],
-          stdout: "null",
+          stdout: "piped",
           stderr: "piped",
         }).output();
         assertEquals(result.code, 137, new TextDecoder().decode(result.stderr));
@@ -110,7 +111,17 @@ export function registerOutputTransactionTests(): void {
           Deno.errors.NotFound,
         );
 
+        const abandoned = new TextDecoder().decode(result.stdout).trim();
+        assert(Deno.statSync(abandoned).isDirectory);
+        const unrelated = join(root, ".dist.steno-stage-unrelated");
+        Deno.mkdirSync(unrelated);
+        Deno.writeTextFileSync(join(unrelated, "index.md"), "unrelated");
         const recovered = beginOutputTransaction(outputDir);
+        const concurrent = beginOutputTransaction(outputDir);
+        rollbackOutputTransaction(concurrent);
+        assert(Deno.statSync(recovered.stagingDir).isDirectory);
+        assertEquals(Deno.readTextFileSync(join(unrelated, "index.md")), "unrelated");
+        assertThrows(() => Deno.statSync(abandoned), Deno.errors.NotFound);
         assertEquals(Deno.readTextFileSync(join(outputDir, "index.html")), "last-good");
         rollbackOutputTransaction(recovered);
       } finally {
@@ -136,6 +147,7 @@ export function registerOutputTransactionTests(): void {
         );
         assertEquals(error.errors, [promotionError, recoveryError]);
         assert(Deno.statSync(fixture.transaction.backupDir).isDirectory);
+        rollbackOutputTransaction(fixture.transaction);
       } finally {
         cleanup(fixture.root);
       }
