@@ -237,7 +237,6 @@ export class Steno {
     await this.initPromise;
     const project = await this.runtimeLoadingPromise;
     const contentDir = project.config.contentDir || "content";
-    const outputDir = project.config.output || "dist";
     const devPort = resolveDevPort(project.config);
     const envFiles = getEnvironmentFilePaths(Deno.cwd(), "development").filter((path) => {
       try {
@@ -255,10 +254,10 @@ export class Steno {
       : [contentDir, this.configPath, ...envFiles];
     watchDirs.push(...resolvePluginWatchDirs(project.config));
     await startDevServer(
-      outputDir,
+      () => this.config.output || "dist",
       (changedPaths) => this.executeBuild(true, changedPaths),
       watchDirs,
-      [resolveCachePath(contentDir), outputDir],
+      [resolveCachePath(contentDir)],
       devPort,
     );
   }
