@@ -1,4 +1,5 @@
 import { basename, dirname, isAbsolute, join, relative } from "@std/path";
+import { outputSiblings } from "./build/output_transaction.ts";
 import { loadConfig } from "./config.ts";
 import { collectMarkdownPages, type MarkdownPage, type MarkdownPageCache } from "./collections.ts";
 import type { NavigationNode, SiteConfig } from "../types.ts";
@@ -157,7 +158,12 @@ async function discoverZeroConfigProject(
 ): Promise<ZeroConfigDiscovery | null> {
   const scan = (dir: string, extraIgnorePaths: string[] = []) =>
     collectMarkdownPages(dir, {
-      ignorePaths: [join(dir, "public"), join(dir, "dist"), ...extraIgnorePaths],
+      ignorePaths: [
+        join(dir, "public"),
+        join(dir, "dist"),
+        ...outputSiblings(join(dir, "dist")),
+        ...extraIgnorePaths,
+      ],
       pageCache,
     });
   if (rootScan.docsDir) {

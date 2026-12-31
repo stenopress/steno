@@ -79,8 +79,9 @@ theme assets, so a redirect that would overwrite an existing page or asset fails
 `Output collision` error.
 
 `title`, `description`, and `author` are the site fields exposed as `site` in templates.
-`contentDir` and `output` are relative to the working directory unless absolute. `publicDir` is
-relative to `contentDir`; files under it are copied verbatim to the output root (see
+`contentDir` and `output` are relative to the working directory unless absolute.
+An empty `output` defaults to `dist`. The output directory itself cannot be a symbolic link.
+`publicDir` is relative to `contentDir`; files under it are copied verbatim to the output root (see
 [Public assets](content.md#public-assets)). `navigation` optionally supplies a tree of
 `{ title, url,
 children }` nodes for themes.

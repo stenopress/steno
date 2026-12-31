@@ -114,8 +114,9 @@ see [How Steno reports problems](troubleshooting.md#how-steno-reports-problems).
 
 ## Public assets
 
-Anything in `content/public/` is copied to the output as-is, with the same folder structure, no
-processing at all. Use it for things like a favicon or files a theme doesn't manage for you:
+Steno copies regular files in `content/public/` as-is and preserves the folder structure.
+It skips symbolic links to files or directories and warns with the link path. Use this folder
+for things like a favicon or files a theme doesn't manage for you:
 
 ```text
 content/public/favicon.ico           becomes dist/favicon.ico

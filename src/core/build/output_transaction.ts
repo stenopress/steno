@@ -1,12 +1,13 @@
 import { basename, dirname, isAbsolute, join, relative, resolve, SEPARATOR } from "@std/path";
 import { errorMessage } from "../../utils/text.ts";
-import { ensureParentDirSync } from "../../utils/fs.ts";
+import { ensureParentDirSync, isOutputSibling } from "../../utils/fs.ts";
 
 export interface OutputTransaction {
   outputDir: string;
   stagingDir: string;
   backupDir: string;
   recovered?: boolean;
+  lock: Deno.FsFile;
   fs: OutputTransactionFileSystem;
 }
 
@@ -18,25 +19,17 @@ export interface OutputTransactionFileSystem {
   renameSync(oldpath: string, newpath: string): void;
 }
 
-const defaultFileSystem: OutputTransactionFileSystem = {
-  lstatSync: (path) => Deno.lstatSync(path),
-  makeTempDirSync: (options) => Deno.makeTempDirSync(options),
-  removeSync: (path, options) => Deno.removeSync(path, options),
-  renameSync: (oldpath, newpath) => Deno.renameSync(oldpath, newpath),
-};
-
-function pathExists(path: string, fs: OutputTransactionFileSystem): boolean {
+function fileInfo(path: string, fs: OutputTransactionFileSystem): Deno.FileInfo | undefined {
   try {
-    fs.lstatSync(path);
-    return true;
+    return fs.lstatSync(path);
   } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return false;
+    if (error instanceof Deno.errors.NotFound) return undefined;
     throw error;
   }
 }
 
 function removeTree(path: string, fs: OutputTransactionFileSystem): void {
-  if (pathExists(path, fs)) fs.removeSync(path, { recursive: true });
+  if (fileInfo(path, fs)) fs.removeSync(path, { recursive: true });
 }
 
 // A new output or a missing source can still have a symlinked ancestor.
@@ -57,12 +50,13 @@ function isInside(path: string, directory: string): boolean {
 
 function validateOutputPaths(
   outputDir: string,
-  backupDir: string,
   inputs: Record<string, string | null | undefined>,
+  backupDir?: string,
 ): void {
   const parent = dirname(outputDir);
   const realParent = resolveSafetyPath(parent);
-  const transactionPaths = [outputDir, backupDir].flatMap((path) => [
+  const paths = backupDir ? [outputDir, backupDir] : [outputDir];
+  const transactionPaths = paths.flatMap((path) => [
     path,
     join(realParent, basename(path)),
     resolveSafetyPath(path),
@@ -96,11 +90,53 @@ function validateOutputPaths(
   }
 }
 
+export function outputSiblings(outputDir: string): string[] {
+  const parent = dirname(outputDir);
+  const name = basename(outputDir);
+  return [...Deno.readDirSync(parent)]
+    .filter((entry) => entry.isDirectory && isOutputSibling(entry.name, name))
+    .map((entry) => join(parent, entry.name));
+}
+
+// Bind the lock to this directory so a copied lock or a reused name cannot authorize removal.
+function stageIdentity(path: string): Uint8Array {
+  const { dev, ino } = Deno.lstatSync(path);
+  return new TextEncoder().encode(JSON.stringify([Deno.realPathSync(path), dev, ino]));
+}
+
+function reclaimStage(path: string, inputs: Record<string, string | null | undefined>): void {
+  const owner = `${path}.lock`;
+  try {
+    if (!Deno.lstatSync(owner).isFile) return;
+    using lock = Deno.openSync(owner, { read: true, write: true });
+    if (!lock.tryLockSync(true)) return;
+    const identity = stageIdentity(path);
+    const bytes = new Uint8Array(identity.length + 1);
+    if (lock.readSync(bytes) !== identity.length || !identity.every((byte, i) => byte === bytes[i]))
+      return;
+    validateOutputPaths(path, inputs);
+    Deno.removeSync(path, { recursive: true });
+    Deno.removeSync(owner);
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+}
+
+function releaseStage(transaction: OutputTransaction): void {
+  transaction.lock.close();
+  try {
+    Deno.removeSync(`${transaction.stagingDir}.lock`);
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound))
+      console.warn(`Failed to remove staging lock: ${errorMessage(error)}`);
+  }
+}
+
 export function beginOutputTransaction(
   outputDir: string,
   {
     inputs = {},
-    fs = defaultFileSystem,
+    fs = Deno,
   }: {
     inputs?: Record<string, string | null | undefined>;
     fs?: OutputTransactionFileSystem;
@@ -113,26 +149,48 @@ export function beginOutputTransaction(
   }
   const name = basename(absoluteOutput);
   const backupDir = join(parent, `.${name}.steno-backup`);
-  validateOutputPaths(absoluteOutput, backupDir, inputs);
+  validateOutputPaths(absoluteOutput, inputs, backupDir);
   ensureParentDirSync(absoluteOutput);
 
-  // Recover a prior promotion interrupted after output was moved to backup.
-  const recovered = !pathExists(absoluteOutput, fs) && pathExists(backupDir, fs);
-  if (recovered) {
-    fs.renameSync(backupDir, absoluteOutput);
+  const output = fileInfo(absoluteOutput, fs);
+  const backup = fileInfo(backupDir, fs);
+  if (output?.isSymlink || backup?.isSymlink) {
+    throw new Error(
+      `Unsafe Steno output: "${output?.isSymlink ? absoluteOutput : backupDir}" is a symlink. Choose a regular directory.`,
+    );
   }
 
-  const stagingDir = fs.makeTempDirSync({
-    dir: parent,
-    prefix: `.${name}.steno-stage-`,
-  });
-  return { outputDir: absoluteOutput, stagingDir, backupDir, recovered, fs };
+  const prefix = `.${name}.steno-stage-`;
+  for (const path of outputSiblings(absoluteOutput)) {
+    if (basename(path).startsWith(prefix)) reclaimStage(path, inputs);
+  }
+
+  // Recover a prior promotion interrupted after output was moved to backup.
+  const recovered = !output && !!backup;
+  if (recovered) fs.renameSync(backupDir, absoluteOutput);
+
+  const stagingDir = fs.makeTempDirSync({ dir: parent, prefix });
+  let lock: Deno.FsFile | undefined;
+  try {
+    lock = Deno.openSync(`${stagingDir}.lock`, { createNew: true, write: true });
+    lock.lockSync(true);
+    const identity = stageIdentity(stagingDir);
+    if (lock.writeSync(identity) !== identity.length) throw new Error("Incomplete staging lock.");
+    return { outputDir: absoluteOutput, stagingDir, backupDir, recovered, fs, lock };
+  } catch (error) {
+    if (lock) {
+      lock.close();
+      Deno.removeSync(`${stagingDir}.lock`);
+    }
+    removeTree(stagingDir, fs);
+    throw error;
+  }
 }
 
 export function commitOutputTransaction(transaction: OutputTransaction): void {
   const { outputDir, stagingDir, backupDir, fs } = transaction;
-  const hadOutput = pathExists(outputDir, fs);
-  const previousBackup = pathExists(backupDir, fs)
+  const hadOutput = fileInfo(outputDir, fs);
+  const previousBackup = fileInfo(backupDir, fs)
     ? `${backupDir}.retired-${crypto.randomUUID()}`
     : undefined;
   let previousBackupRetired = false;
@@ -150,7 +208,7 @@ export function commitOutputTransaction(transaction: OutputTransaction): void {
     fs.renameSync(stagingDir, outputDir);
   } catch (error) {
     const recoveryErrors: unknown[] = [];
-    if (outputBackedUp && !pathExists(outputDir, fs) && pathExists(backupDir, fs)) {
+    if (outputBackedUp && !fileInfo(outputDir, fs) && fileInfo(backupDir, fs)) {
       try {
         fs.renameSync(backupDir, outputDir);
         outputBackedUp = false;
@@ -158,7 +216,7 @@ export function commitOutputTransaction(transaction: OutputTransaction): void {
         recoveryErrors.push(recoveryError);
       }
     }
-    if (previousBackup && previousBackupRetired && !pathExists(backupDir, fs)) {
+    if (previousBackup && previousBackupRetired && !fileInfo(backupDir, fs)) {
       try {
         fs.renameSync(previousBackup, backupDir);
         previousBackupRetired = false;
@@ -175,6 +233,7 @@ export function commitOutputTransaction(transaction: OutputTransaction): void {
     throw error;
   }
 
+  releaseStage(transaction);
   for (const backup of [outputBackedUp ? backupDir : undefined, previousBackup]) {
     if (!backup) continue;
     try {
@@ -189,8 +248,12 @@ export function commitOutputTransaction(transaction: OutputTransaction): void {
 
 export function rollbackOutputTransaction(transaction: OutputTransaction): void {
   const { fs } = transaction;
-  removeTree(transaction.stagingDir, fs);
-  if (!pathExists(transaction.outputDir, fs) && pathExists(transaction.backupDir, fs)) {
+  try {
+    removeTree(transaction.stagingDir, fs);
+  } finally {
+    releaseStage(transaction);
+  }
+  if (!fileInfo(transaction.outputDir, fs) && fileInfo(transaction.backupDir, fs)) {
     fs.renameSync(transaction.backupDir, transaction.outputDir);
   }
 }

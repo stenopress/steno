@@ -1,6 +1,6 @@
 import { contentType } from "@std/media-types";
 import { basename, dirname, extname, join, relative, resolve } from "@std/path";
-import { isPathInsideOrEqual } from "./fs.ts";
+import { isPathInsideOrEqual, isOutputSibling } from "./fs.ts";
 import { buildError, changeDetected, devServerReady } from "./output.ts";
 import { errorMessage } from "./text.ts";
 
@@ -54,11 +54,7 @@ export function isTransactionalOutputPath(path: string, outputDir: string): bool
 
   const firstSegment = relativePath.replaceAll("\\", "/").split("/")[0];
   const outputName = basename(absoluteOutput);
-  return (
-    firstSegment.startsWith(`.${outputName}.steno-stage-`) ||
-    firstSegment === `.${outputName}.steno-backup` ||
-    firstSegment.startsWith(`.${outputName}.steno-backup.retired-`)
-  );
+  return isOutputSibling(firstSegment, outputName);
 }
 
 type PortAvailabilityCheck = (port: number) => boolean | Promise<boolean>;

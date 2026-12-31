@@ -1,9 +1,9 @@
-import { join, resolve } from "@std/path";
+import { basename, dirname, join, resolve } from "@std/path";
 import { TauError } from "../../utils/tau_error.ts";
 import { createPageContext, renderMarkdown, renderPage } from "@steno/core/render";
 import type { SiteConfig, StenoPlugin } from "../../types.ts";
 import { mapWithConcurrency } from "../../utils/concurrency.ts";
-import { ensureParentDirSync, fileExists } from "../../utils/fs.ts";
+import { ensureParentDirSync, fileExists, isOutputSibling } from "../../utils/fs.ts";
 import { buildComplete, debugBuildStart, debugPageContext } from "../../utils/output.ts";
 import { errorMessage } from "../../utils/text.ts";
 import type { CollectionMap } from "../collections.ts";
@@ -37,6 +37,7 @@ import { getPublicEnvVars, resolveConfigGlobals } from "./env.ts";
 import {
   beginOutputTransaction,
   commitOutputTransaction,
+  outputSiblings,
   rollbackOutputTransaction,
 } from "./output_transaction.ts";
 import { createBuildSignature, hasOpaqueBuildInputs } from "./signature.ts";
@@ -70,7 +71,11 @@ async function copyFilesToStaging(
   );
 }
 
-async function collectFilesRecursively(dir: string, relPrefix = ""): Promise<string[]> {
+async function collectPublicFiles(
+  dir: string,
+  outputDir: string,
+  relPrefix = "",
+): Promise<string[]> {
   const results: string[] = [];
   const entries: Deno.DirEntry[] = [];
   try {
@@ -80,12 +85,17 @@ async function collectFilesRecursively(dir: string, relPrefix = ""): Promise<str
     throw error;
   }
 
+  const outputName = resolve(dir) === dirname(outputDir) ? basename(outputDir) : undefined;
   for (const entry of entries) {
+    if (outputName && (entry.name === outputName || isOutputSibling(entry.name, outputName)))
+      continue;
     const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
     if (entry.isDirectory) {
-      results.push(...(await collectFilesRecursively(join(dir, entry.name), relPath)));
+      results.push(...(await collectPublicFiles(join(dir, entry.name), outputDir, relPath)));
     } else if (entry.isFile) {
       results.push(relPath);
+    } else if (entry.isSymlink) {
+      console.warn(`Skipping public asset symlink "${relPath}".`);
     }
   }
   return results;
@@ -164,7 +174,7 @@ export async function buildSite({
     const siteHead = config.head ? [...validateHeadTags(config.head)] : [];
     const shortUrls = resolveShortUrls(config);
     const cachePath = resolveCachePath(contentDir);
-    const publicFiles = publicDirPath ? await collectFilesRecursively(publicDirPath) : [];
+    const publicFiles = publicDirPath ? await collectPublicFiles(publicDirPath, outputDir) : [];
     // A `custom.css` dropped at the public dir's root is a zero-config escape for extra css
     if (
       publicFiles.includes("custom.css") &&
@@ -180,7 +190,10 @@ export async function buildSite({
     const scannedPages =
       pages ??
       (await collectMarkdownPages(contentDir, {
-        ignorePaths: resolveMarkdownScanIgnorePaths(contentDir, outputDir, publicDirPath),
+        ignorePaths: [
+          ...resolveMarkdownScanIgnorePaths(contentDir, outputDir, publicDirPath),
+          ...outputSiblings(outputDir),
+        ],
         pageCache: state?.pageCache,
       }));
 
