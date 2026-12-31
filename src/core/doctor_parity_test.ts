@@ -1,10 +1,10 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { fromFileUrl, join, toFileUrl } from "@std/path";
 import { runDoctor } from "./doctor.ts";
 
 for (const [name, extra, expected] of [
   ["module theme", 'theme: "./theme/mod.ts"', false],
-  ["missing file URL theme", 'theme: "file:///nonexistent-steno-theme.ts"', true],
+  ["missing file URL theme", "", true],
   ["blocked remote plugin", 'plugins:\n  - "https://example.com/plugin.ts"', true],
   [
     "allowed HTTP plugin",
@@ -35,7 +35,11 @@ for (const [name, extra, expected] of [
       }
       await Deno.writeTextFile(
         "config.yml",
-        `title: Test\ndescription: Test\nauthor: Test\ncontentDir: .\n${extra}\n`,
+        `title: Test\ndescription: Test\nauthor: Test\ncontentDir: .\n${
+          name === "missing file URL theme"
+            ? `theme: ${JSON.stringify(toFileUrl(join(dir, "missing.ts")).href)}`
+            : extra
+        }\n`,
       );
       const errors = await runDoctor("config.yml");
       assertEquals(errors, expected, messages.join("\n"));
@@ -61,7 +65,7 @@ Deno.test("doctor CLI reports failures without build or help noise", async () =>
       args: [
         "run",
         "-A",
-        new URL("../../mod.ts", import.meta.url).pathname,
+        fromFileUrl(new URL("../../mod.ts", import.meta.url)),
         "doctor",
         "-c",
         "config.yml",
