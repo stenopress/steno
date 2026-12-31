@@ -1,12 +1,9 @@
 import type { TokensList } from "marked";
+import { PLUGIN_HOOKS } from "./plugin_hooks.ts";
 import { errorMessage } from "./text.ts";
 import type { StenoPlugin } from "./types.ts";
 /** Shared plugin contract used throughout the build pipeline. */
 export type { StenoPlugin } from "./types.ts";
-
-function isHookFunction(value: unknown): value is (...args: unknown[]) => unknown {
-  return typeof value === "function";
-}
 
 /** Returns true when a value satisfies the Steno plugin contract. */
 export function isStenoPlugin(plugin: unknown): plugin is StenoPlugin {
@@ -19,15 +16,9 @@ export function isStenoPlugin(plugin: unknown): plugin is StenoPlugin {
     return false;
   }
 
-  const hookKeys = [
-    "transformAst",
-    "transformHtml",
-    "beforeBuild",
-    "afterPage",
-    "afterBuild",
-  ] as const;
-
-  return hookKeys.every((key) => candidate[key] === undefined || isHookFunction(candidate[key]));
+  return PLUGIN_HOOKS.every(
+    (key) => candidate[key] === undefined || typeof candidate[key] === "function",
+  );
 }
 
 /**

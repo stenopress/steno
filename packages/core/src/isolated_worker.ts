@@ -2,23 +2,16 @@ import { Console } from "node:console";
 import { stderr } from "node:process";
 import {
   ISOLATED_PLUGIN_PROTOCOL_VERSION,
-  type IsolatedPluginHook,
   type IsolatedPluginRequest,
   type IsolatedPluginResponse,
   readProtocolLines,
 } from "./isolated_protocol.ts";
+import { PLUGIN_HOOKS } from "./plugin_hooks.ts";
 import { isStenoPlugin } from "./plugins.ts";
 import { errorMessage } from "./text.ts";
 import type { StenoPlugin } from "./types.ts";
 
 const encoder = new TextEncoder();
-const hookNames: IsolatedPluginHook[] = [
-  "beforeBuild",
-  "transformAst",
-  "transformHtml",
-  "afterPage",
-  "afterBuild",
-];
 
 // Keep plugin logging out of protocol stream. Only patch console when
 // running as the actual subprocess, not when a test imports this file.
@@ -61,8 +54,7 @@ export async function handleRequest(
 
   if (request.type === "init") {
     if (!request.package) throw new Error("Missing plugin package.");
-    const mod = await import(request.package);
-    const factory = mod.default ?? mod;
+    const { default: factory } = await import(request.package);
     if (typeof factory !== "function") {
       throw new Error("Plugin must default-export a factory function.");
     }
@@ -76,14 +68,14 @@ export async function handleRequest(
       version: ISOLATED_PLUGIN_PROTOCOL_VERSION,
       ok: true,
       plugin: {
-        name: plugin.name,
-        hooks: hookNames.filter((hook) => typeof plugin?.[hook] === "function"),
+        name: candidate.name,
+        hooks: PLUGIN_HOOKS.filter((hook) => typeof candidate[hook] === "function"),
       },
     };
   }
 
   if (!plugin) throw new Error("Plugin worker has not been initialized.");
-  if (!request.hook || !hookNames.includes(request.hook)) {
+  if (!request.hook || !PLUGIN_HOOKS.includes(request.hook)) {
     throw new Error("Unknown plugin hook.");
   }
 
