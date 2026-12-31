@@ -1,4 +1,5 @@
 import { formatNs, getMetrics, readOrRunBenchmarks } from "./bench_results.ts";
+import { workingTree } from "./benchmark_report_core.ts";
 
 function option(name: string): string | undefined {
   const index = Deno.args.indexOf(name);
@@ -17,24 +18,6 @@ async function revision(): Promise<string> {
     }).output();
     if (result.success) {
       return new TextDecoder().decode(result.stdout).trim();
-    }
-  } catch {
-    // Report remains useful outside a Git checkout.
-  }
-  return "unknown";
-}
-
-async function workingTree(): Promise<string> {
-  try {
-    const result = await new Deno.Command("git", {
-      args: ["status", "--porcelain"],
-      stdout: "piped",
-      stderr: "null",
-    }).output();
-    if (result.success) {
-      return new TextDecoder().decode(result.stdout).trim()
-        ? "dirty (includes uncommitted changes)"
-        : "clean";
     }
   } catch {
     // Report remains useful outside a Git checkout.
@@ -85,7 +68,7 @@ hardware and runtime versions.
 
 - Generated: ${generatedAt}
 - Revision: ${await revision()}
-- Working tree: ${await workingTree()}
+- Working tree: ${await workingTree([inputPath, outputPath])}
 - Runtime: ${results.runtime ?? `Deno/${Deno.version.deno}`}
 - OS: ${Deno.build.os} ${Deno.osRelease()}
 - Architecture: ${Deno.build.arch}

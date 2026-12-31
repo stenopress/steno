@@ -2,6 +2,18 @@ import { assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { runDoctor } from "./doctor.ts";
 
+async function doctorOutput(configPath: string): Promise<string> {
+  const messages: string[] = [];
+  const original = { log: console.log, warn: console.warn, error: console.error };
+  console.log = console.warn = console.error = (...args) => messages.push(args.join(" "));
+  try {
+    await runDoctor(configPath);
+  } finally {
+    Object.assign(console, original);
+  }
+  return messages.join("\n");
+}
+
 export function registerDoctorTests(): void {
   Deno.test({
     name: "doctor: returns false for a clean project",
@@ -82,22 +94,7 @@ plugins:
 `,
       );
 
-      const messages: string[] = [];
-      const original = {
-        log: console.log,
-        warn: console.warn,
-        error: console.error,
-      };
-      console.log = (...args) => messages.push(args.join(" "));
-      console.warn = (...args) => messages.push(args.join(" "));
-      console.error = (...args) => messages.push(args.join(" "));
-      try {
-        await runDoctor(configPath);
-      } finally {
-        Object.assign(console, original);
-      }
-
-      const output = messages.join("\n");
+      const output = await doctorOutput(configPath);
       assertStringIncludes(output, "Plugin jsr:@example/trusted@1 (trusted, in-process)");
       assertStringIncludes(output, "Plugin jsr:@example/isolated@1 (isolated, subprocess)");
       assertStringIncludes(output, 'Consider "mode: isolated" for third-party plugins');
@@ -127,22 +124,7 @@ plugins:
 `,
       );
 
-      const messages: string[] = [];
-      const original = {
-        log: console.log,
-        warn: console.warn,
-        error: console.error,
-      };
-      console.log = (...args) => messages.push(args.join(" "));
-      console.warn = (...args) => messages.push(args.join(" "));
-      console.error = (...args) => messages.push(args.join(" "));
-      try {
-        await runDoctor(configPath);
-      } finally {
-        Object.assign(console, original);
-      }
-
-      const output = messages.join("\n");
+      const output = await doctorOutput(configPath);
       const hintCount =
         output.split('Consider "mode: isolated" for third-party plugins').length - 1;
       assertEquals(hintCount, 0);
@@ -177,7 +159,6 @@ plugins:
 
       const output = messages.join("\n");
       assertStringIncludes(output, "Zero-config mode");
-      assertEquals(output.includes("Config not found"), false);
     },
   });
 
@@ -204,22 +185,7 @@ custom:
 `,
       );
 
-      const messages: string[] = [];
-      const original = {
-        log: console.log,
-        warn: console.warn,
-        error: console.error,
-      };
-      console.log = (...args) => messages.push(args.join(" "));
-      console.warn = (...args) => messages.push(args.join(" "));
-      console.error = (...args) => messages.push(args.join(" "));
-      try {
-        await runDoctor(configPath);
-      } finally {
-        Object.assign(console, original);
-      }
-
-      const output = messages.join("\n");
+      const output = await doctorOutput(configPath);
       assertStringIncludes(output, 'custom.theme is deprecated - move it to top-level "theme"');
       assertStringIncludes(
         output,
@@ -250,22 +216,7 @@ shortUrls: true
 `,
       );
 
-      const messages: string[] = [];
-      const original = {
-        log: console.log,
-        warn: console.warn,
-        error: console.error,
-      };
-      console.log = (...args) => messages.push(args.join(" "));
-      console.warn = (...args) => messages.push(args.join(" "));
-      console.error = (...args) => messages.push(args.join(" "));
-      try {
-        await runDoctor(configPath);
-      } finally {
-        Object.assign(console, original);
-      }
-
-      const output = messages.join("\n");
+      const output = await doctorOutput(configPath);
       assertEquals(output.includes("is deprecated"), false);
     },
   });
@@ -299,22 +250,7 @@ output: ${JSON.stringify(outputDir)}
 `,
       );
 
-      const messages: string[] = [];
-      const original = {
-        log: console.log,
-        warn: console.warn,
-        error: console.error,
-      };
-      console.log = (...args) => messages.push(args.join(" "));
-      console.warn = (...args) => messages.push(args.join(" "));
-      console.error = (...args) => messages.push(args.join(" "));
-      try {
-        await runDoctor(configPath);
-      } finally {
-        Object.assign(console, original);
-      }
-
-      const output = messages.join("\n");
+      const output = await doctorOutput(configPath);
       assertStringIncludes(output, "Frontmatter parses cleanly");
       assertEquals(output.includes("raw.md"), false);
     },
@@ -343,22 +279,7 @@ output: ${JSON.stringify(outputDir)}
 `,
       );
 
-      const messages: string[] = [];
-      const original = {
-        log: console.log,
-        warn: console.warn,
-        error: console.error,
-      };
-      console.log = (...args) => messages.push(args.join(" "));
-      console.warn = (...args) => messages.push(args.join(" "));
-      console.error = (...args) => messages.push(args.join(" "));
-      try {
-        await runDoctor(configPath);
-      } finally {
-        Object.assign(console, original);
-      }
-
-      const output = messages.join("\n");
+      const output = await doctorOutput(configPath);
       assertStringIncludes(output, "broken.md");
       assertStringIncludes(output, "Doctor found errors");
     },

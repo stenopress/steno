@@ -237,28 +237,20 @@ export class Steno {
     await this.initPromise;
     const project = await this.runtimeLoadingPromise;
     const contentDir = project.config.contentDir || "content";
-    const outputDir = project.config.output || "dist";
     const devPort = resolveDevPort(project.config);
-    const envFiles = getEnvironmentFilePaths(Deno.cwd(), "development").filter((path) => {
-      try {
-        return Deno.statSync(path).isFile;
-      } catch {
-        return false;
-      }
-    });
-    // A theme loaded from a local path is under active development just
-    // like the content — watch it too, so editing a layout or the theme's
-    // own mod.ts triggers a rebuild instead of silently doing nothing.
+    const watchDirs = [
+      contentDir,
+      this.configPath,
+      ...getEnvironmentFilePaths(Deno.cwd(), "development"),
+      ...resolvePluginWatchDirs(project.config),
+    ];
     const themeWatchDir = resolveThemeWatchDir(project.config);
-    const watchDirs = themeWatchDir
-      ? [contentDir, themeWatchDir, this.configPath, ...envFiles]
-      : [contentDir, this.configPath, ...envFiles];
-    watchDirs.push(...resolvePluginWatchDirs(project.config));
+    if (themeWatchDir) watchDirs.push(themeWatchDir);
     await startDevServer(
-      outputDir,
+      () => this.config.output || "dist",
       (changedPaths) => this.executeBuild(true, changedPaths),
       watchDirs,
-      [resolveCachePath(contentDir), outputDir],
+      [resolveCachePath(contentDir)],
       devPort,
     );
   }

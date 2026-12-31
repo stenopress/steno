@@ -1,4 +1,5 @@
-import { fromFileUrl, isAbsolute, join, toFileUrl } from "@std/path";
+import { createHash } from "node:crypto";
+import { dirname, fromFileUrl, isAbsolute, join, toFileUrl } from "@std/path";
 import { Theme, bundledThemeLocalPath, bundledThemeSources } from "../theme/theme.ts";
 import type { SiteConfig, StenoTheme } from "../types.ts";
 import { errorMessage } from "../utils/text.ts";
@@ -32,23 +33,25 @@ export function resolveThemeWatchDir(config: SiteConfig): string | undefined {
   return resolveLocalThemeDir(themeName);
 }
 
-/**
- * Imports `specifierUrl` bypassing Deno's module cache, by appending the
- * file's mtime as a query string. Dynamic `import()` of the exact same URL
- * always returns the previously cached module even after the file changes
- * on disk — verified directly, this is not a rare edge case — so a plain
- * `import()` of a local theme would silently keep serving stale code across
- * dev-server rebuilds. Only meaningful for local file:// specifiers.
- */
+// Scaffolded modules fetch their layouts at import time. Reuse the module
+// only while both the entry point and its templates are unchanged.
 async function importFresh(specifierUrl: string): Promise<unknown> {
-  let cacheBuster = "";
+  const url = new URL(specifierUrl);
+  const revision = createHash("sha256").update(await Deno.readFile(url));
+  const layouts = join(dirname(fromFileUrl(url)), "layouts");
+  const names: string[] = [];
   try {
-    const mtime = (await Deno.stat(fromFileUrl(specifierUrl))).mtime?.getTime();
-    if (mtime !== undefined) cacheBuster = `?mtime=${mtime}`;
-  } catch {
-    // Not a statable local file:// path — import without busting the cache.
+    for await (const entry of Deno.readDir(layouts)) {
+      if (entry.isFile && entry.name.endsWith(".tau")) names.push(entry.name);
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
-  return await import(`${specifierUrl}${cacheBuster}`);
+  for (const name of names.sort()) {
+    revision.update(name).update(await Deno.readFile(join(layouts, name)));
+  }
+  url.searchParams.set("steno_revision", revision.digest("hex"));
+  return await import(url.href);
 }
 
 async function loadBundledTheme(

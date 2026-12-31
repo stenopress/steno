@@ -1,6 +1,7 @@
 import { assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
 import { join, toFileUrl } from "@std/path";
 import { bundledThemeSources } from "../theme/theme.ts";
+import { scaffoldTheme } from "../../packages/init/src/scaffold_theme.ts";
 import { loadTheme, resolveThemeWatchDir } from "./steno_theme.ts";
 import { DiagnosticBag } from "./diagnostics.ts";
 import type { SiteConfig } from "../types.ts";
@@ -131,5 +132,21 @@ Deno.test("loadTheme: reports a bundled directory theme failure", async () => {
   } finally {
     delete bundledThemeSources[name];
     await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("loadTheme: reloads a scaffolded layout without an entry module edit", async () => {
+  const theme = await Deno.makeTempDir();
+  try {
+    scaffoldTheme("local", { targetDir: theme });
+    const config = baseConfig({ theme });
+    const layout = join(theme, "layouts", "layout.tau");
+    for (const value of ["first", "later"]) {
+      await Deno.writeTextFile(layout, value);
+      const loaded = await loadTheme(config);
+      assertEquals(loaded?.getBuildSignatureData().layouts, [["layout", value]]);
+    }
+  } finally {
+    await Deno.remove(theme, { recursive: true });
   }
 });

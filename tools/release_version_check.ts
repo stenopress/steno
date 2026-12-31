@@ -1,4 +1,5 @@
 import { dirname, fromFileUrl, join } from "@std/path";
+import { parse as parseYaml } from "@std/yaml";
 
 type Manifest = {
   name?: unknown;
@@ -178,6 +179,16 @@ export async function checkReleaseVersions(root: string, tauVersion: string): Pr
       ["jsr:@steno/core", "jsr:@steno/steno", "jsr:@steno/tau"],
       manifest.minimumDependencyAge?.exclude,
     );
+
+    const yamlPath = `${packageRoot}/theme.yaml`;
+    try {
+      const metadata = parseYaml(await Deno.readTextFile(path(root, yamlPath))) as {
+        version?: unknown;
+      } | null;
+      expectEqual(failures, `${yamlPath} version`, versions.steno, metadata?.version);
+    } catch (error) {
+      failures.push(`${yamlPath}: could not read YAML metadata (${String(error)})`);
+    }
 
     const modPath = `${packageRoot}/mod.ts`;
     const readmePath = `${packageRoot}/README.md`;
