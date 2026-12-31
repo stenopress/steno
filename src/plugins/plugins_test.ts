@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { runAstTransforms, runHtmlTransforms } from "./plugins.ts";
+import { DiagnosticBag } from "../core/diagnostics.ts";
 import { loadPlugins } from "../core/config.ts";
 import type { StenoPlugin } from "./plugins.ts";
 import type { MarkdownTokens } from "../types.ts";
@@ -14,44 +15,6 @@ export function registerPluginTests(): void {
     const result = await runAstTransforms(tokens, []);
     assertEquals(result, tokens);
   });
-
-  Deno.test(
-    "plugins: MarkdownTokens is compile-time compatible with marked.lexer()'s real output",
-    async () => {
-      // This assignment is itself the compatibility check: if marked's Token
-      // shape ever drops `type`/`raw`/`links`, this file fails to type-check
-      // in CI - see MarkdownToken's docs in types.ts for why the public type
-      // stays this minimal on purpose.
-      const source =
-        "# Heading\n\nA paragraph with a [link](https://example.com).\n\n- one\n- two\n\n```ts\nconst x = 1;\n```\n";
-      const tokens: MarkdownTokens = marked.lexer(source);
-
-      for (const token of tokens) {
-        assertEquals(typeof token.type, "string");
-        assertEquals(typeof token.raw, "string");
-      }
-
-      // The same tokens, unmodified, must still render correctly through
-      // marked.parser() after a round trip through a transformAst plugin -
-      // proving real (not minimal) token fidelity survives the hook.
-      let sawTokens: MarkdownTokens | undefined;
-      const identityPlugin: StenoPlugin = {
-        name: "identity",
-        transformAst: (t) => {
-          sawTokens = t;
-          return t;
-        },
-      };
-      const result = await runAstTransforms(tokens, [identityPlugin]);
-      assertEquals(sawTokens, tokens);
-
-      const html = marked.parser(result);
-      assertStringIncludes(html, "<h1>Heading</h1>");
-      assertStringIncludes(html, '<a href="https://example.com">link</a>');
-      assertStringIncludes(html, "<li>one</li>");
-      assertStringIncludes(html, "const x = 1;");
-    },
-  );
 
   Deno.test("plugins: runAstTransforms runs transforms in order", async () => {
     const log: number[] = [];
@@ -71,8 +34,9 @@ export function registerPluginTests(): void {
         },
       },
     ];
-    const tokens = marked.lexer("hello");
-    await runAstTransforms(tokens, plugins);
+    const tokens: MarkdownTokens = marked.lexer("# Heading");
+    const result = await runAstTransforms(tokens, plugins);
+    assertStringIncludes(marked.parser(result), "<h1>Heading</h1>");
     assertEquals(log, [1, 2]);
   });
 
@@ -421,67 +385,38 @@ export function registerPluginTests(): void {
     },
   });
 
-  Deno.test({
-    name: "plugins: loadPlugins skips entry if import fails",
-    fn: async () => {
-      const originalError = console.error;
-      console.error = () => {};
-      try {
-        const result = await loadPlugins({
-          title: "",
-          description: "",
-          author: "",
-          plugins: ["jsr:@steno/this-does-not-exist-xyz"],
-        });
-
-        assertEquals(result.length, 0);
-      } finally {
-        console.error = originalError;
-      }
-    },
-  });
-
-  Deno.test({
-    name: "plugins: loadPlugins blocks remote http imports by default",
-    fn: async () => {
-      const originalError = console.error;
-      console.error = () => {};
-
-      let result: Awaited<ReturnType<typeof loadPlugins>>;
-      try {
-        result = await loadPlugins({
-          title: "",
-          description: "",
-          author: "",
-          plugins: ["https://example.com/plugin.ts"],
-        });
-      } finally {
-        console.error = originalError;
-      }
-      assertEquals(result.length, 0);
-    },
-  });
-
-  Deno.test({
-    name: "plugins: loadPlugins skips invalid plugin entry shapes",
-    fn: async () => {
-      const originalWarn = console.warn;
-      console.warn = () => {};
-
-      const malformedConfig = {
+  Deno.test("plugins: loadPlugins distinguishes failed imports from blocked sources", async () => {
+    const missing = new URL("./missing-plugin.ts", import.meta.url).href;
+    const diagnostics = new DiagnosticBag();
+    const result = await loadPlugins(
+      {
         title: "",
         description: "",
         author: "",
-        plugins: [{ package: 123 }],
-      };
+        custom: { pluginSourcePolicy: { allowLocal: true } },
+        plugins: [missing, "https://example.com/plugin.ts"],
+      },
+      diagnostics,
+    );
+    assertEquals(result, []);
+    assertEquals(diagnostics.errors.length, 2);
+    assertStringIncludes(diagnostics.errors[0].message, `Failed to load plugin "${missing}"`);
+    assertStringIncludes(diagnostics.errors[1].message, "Blocked plugin source");
+  });
 
-      let result: Awaited<ReturnType<typeof loadPlugins>>;
-      try {
-        result = await loadPlugins(malformedConfig as unknown as Parameters<typeof loadPlugins>[0]);
-      } finally {
-        console.warn = originalWarn;
-      }
-      assertEquals(result.length, 0);
-    },
+  Deno.test("plugins: loadPlugins skips invalid plugin entry shapes", async () => {
+    const diagnostics = new DiagnosticBag();
+    const result = await loadPlugins(
+      {
+        title: "",
+        description: "",
+        author: "",
+        // @ts-expect-error Unvalidated config loaded from disk.
+        plugins: [{ package: 123 }],
+      },
+      diagnostics,
+    );
+    assertEquals(result, []);
+    assertEquals(diagnostics.errors[0].code, "plugin-entry-invalid");
   });
 }

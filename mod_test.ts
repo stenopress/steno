@@ -93,7 +93,10 @@ export default theme;
       const result = await command.output();
       assertEquals(result.success, true);
       const stdout = new TextDecoder().decode(result.stdout);
-      assertEquals(/^steno \d+\.\d+\.\d+/.test(stdout.trim()), true);
+      const { version } = JSON.parse(
+        await Deno.readTextFile(new URL("./deno.json", import.meta.url)),
+      );
+      assertEquals(stdout.trim(), `steno ${version}`);
     },
   });
 

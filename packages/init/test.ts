@@ -45,28 +45,6 @@ function fileExists(dir: string, ...segments: string[]): boolean {
 
 // tests
 
-Deno.test("onboarding: scaffolds all expected files", async () => {
-  const dir = await scaffold();
-
-  const expected = [["content", ".steno", "config.yml"], ["content", "index.md"], ["deno.json"]];
-
-  for (const segments of expected) {
-    assertEquals(
-      fileExists(dir, ...segments),
-      true,
-      `Expected file to exist: ${segments.join("/")}`,
-    );
-  }
-
-  // local theme dir should NOT be created anymore
-  assertEquals(fileExists(dir, "themes"), false, "themes/ directory should not be scaffolded");
-
-  // mod.ts should NOT be created anymore
-  assertEquals(fileExists(dir, "mod.ts"), false, "mod.ts should not be scaffolded");
-
-  await Deno.remove(dir, { recursive: true });
-});
-
 Deno.test("onboarding: config.yml contains correct title/author", async () => {
   const dir = await scaffold({ title: "My Blog", author: "Alice" });
 

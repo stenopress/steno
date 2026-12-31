@@ -321,7 +321,7 @@ also expose `filePath`, `line`, and `column`.
 
 ## Compatibility
 
-Tau follows Steno's compatibility policy. The executable fixtures under `src/utils/fixtures/tau/`
+Tau follows Steno's compatibility policy. The executable fixtures in the [Tau fixture suite](https://github.com/stenopress/tau/tree/0.9.0/src/fixtures/tau)
 record output and error-code behavior for each released Tau language line. Tau 0.9 is purely
 additive over 0.8 - every construct in `v0.8.json` still produces the same output or error code; new
 behavior (comments, `{#let}`, each/`{:else}`, component children, whitespace control, async calls)

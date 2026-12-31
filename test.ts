@@ -1,9 +1,5 @@
 import { registerCliTests } from "./src/utils/cli_test.ts";
 import { registerConfigTests } from "./src/core/config_test.ts";
-import { registerTauTests } from "./src/utils/tau_test.ts";
-import { registerTauCacheTests } from "./src/utils/tau_cache_test.ts";
-import { registerTauConformanceTests } from "./src/utils/tau_conformance_test.ts";
-import { registerTauFuzzTests } from "./src/utils/tau_fuzz_test.ts";
 import { registerThemeTests } from "./src/theme/theme_test.ts";
 import { registerServerTests } from "./src/utils/server_test.ts";
 import { registerPublicApiTests } from "./src/public_api_test.ts";
@@ -22,10 +18,6 @@ import { registerModTests } from "./mod_test.ts";
 
 registerCliTests();
 registerConfigTests();
-registerTauTests();
-registerTauCacheTests();
-registerTauConformanceTests();
-registerTauFuzzTests();
 registerThemeTests();
 registerServerTests();
 registerPublicApiTests();

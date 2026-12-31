@@ -162,7 +162,7 @@ guidelines:
 2. **Test Coverage:** Add a focused test alongside the exact module or code path you modified.
    Changes to the isolated plugin protocol (`src/plugins/isolated_protocol.ts`,
    `isolated_worker.ts`) need coverage on both sides of the stdin/stdout boundary. Changes to the
-   Tau parser or compiler should add or update a fixture under `src/utils/fixtures/tau/`.
+   Tau parser or compiler should add or update a fixture in the [Tau fixture suite](https://github.com/stenopress/tau/tree/0.9.0/src/fixtures/tau).
 3. **Strict Boundaries:** Prefer exporting contracts as explicit `type` definitions and keep runtime
    imports strictly one-way to prevent circular dependency issues.
 4. **Code Formatting:** Run the native formatter on your workspace before committing your changes:

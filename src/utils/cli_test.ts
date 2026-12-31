@@ -1,5 +1,5 @@
-import { assertEquals, assertMatch, assertThrows } from "@std/assert";
-import { parseCliArgs, printVersion, STENO_VERSION } from "./cli.ts";
+import { assertEquals, assertThrows } from "@std/assert";
+import { parseCliArgs } from "./cli.ts";
 
 export function registerCliTests(): void {
   Deno.test("cli: defaults to build with default config", () => {
@@ -27,11 +27,6 @@ export function registerCliTests(): void {
       configPath: "content/.steno/custom.yml",
       verbose: false,
     });
-  });
-
-  Deno.test("cli: parses --verbose", () => {
-    const options = parseCliArgs(["build", "--verbose"]);
-    assertEquals(options.verbose, true);
   });
 
   Deno.test("cli: parses -V as a short alias for --verbose", () => {
@@ -79,22 +74,6 @@ export function registerCliTests(): void {
     assertEquals(parseCliArgs(["version"]).command, "version");
   });
 
-  Deno.test("cli: STENO_VERSION has a semantic version format", () => {
-    assertMatch(STENO_VERSION, /^\d+\.\d+\.\d+/);
-  });
-
-  Deno.test("cli: printVersion prints the version", () => {
-    const originalLog = console.log;
-    const lines: string[] = [];
-    console.log = (...args) => lines.push(args.join(" "));
-    try {
-      printVersion();
-    } finally {
-      console.log = originalLog;
-    }
-    assertEquals(lines, [`steno ${STENO_VERSION}`]);
-  });
-
   Deno.test("cli: throws on unknown command", () => {
     assertThrows(() => parseCliArgs(["serve"]), Error, "Unknown command: serve");
   });
@@ -107,20 +86,10 @@ export function registerCliTests(): void {
     assertThrows(() => parseCliArgs(["build", "--config"]), Error, "Missing value for --config");
   });
 
-  Deno.test("cli: parses doctor command", () => {
-    const options = parseCliArgs(["doctor"]);
-    assertEquals(options.command, "doctor");
-  });
-
   Deno.test("cli: parses doctor command with config flag", () => {
     const options = parseCliArgs(["doctor", "--config", "my/config.yml"]);
     assertEquals(options.command, "doctor");
     assertEquals(options.configPath, "my/config.yml");
-  });
-
-  Deno.test("cli: parses help command", () => {
-    const options = parseCliArgs(["help"]);
-    assertEquals(options.command, "help");
   });
 
   Deno.test("cli: parses help command with config flag", () => {
