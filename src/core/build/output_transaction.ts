@@ -19,13 +19,6 @@ export interface OutputTransactionFileSystem {
   renameSync(oldpath: string, newpath: string): void;
 }
 
-const defaultFileSystem: OutputTransactionFileSystem = {
-  lstatSync: (path) => Deno.lstatSync(path),
-  makeTempDirSync: (options) => Deno.makeTempDirSync(options),
-  removeSync: (path, options) => Deno.removeSync(path, options),
-  renameSync: (oldpath, newpath) => Deno.renameSync(oldpath, newpath),
-};
-
 function fileInfo(path: string, fs: OutputTransactionFileSystem): Deno.FileInfo | undefined {
   try {
     return fs.lstatSync(path);
@@ -143,7 +136,7 @@ export function beginOutputTransaction(
   outputDir: string,
   {
     inputs = {},
-    fs = defaultFileSystem,
+    fs = Deno,
   }: {
     inputs?: Record<string, string | null | undefined>;
     fs?: OutputTransactionFileSystem;
