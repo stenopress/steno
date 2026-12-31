@@ -3,6 +3,16 @@
 Thank you for helping build Steno. This guide outlines the project architecture, local development
 workflows, and standard contribution guidelines to help you get started quickly.
 
+## Contributions and Pull Requests
+
+Anyone may open multiple pull requests; there is no limit on quantity and no prior approval is
+required to start work or submit a pull request. Contributions are judged on their quality
+regardless of the tools used to create them.
+
+A human contributor must read and understand the full change, verify any test or benchmark claims,
+and take responsibility for answering review feedback. Every pull request requires human maintainer
+review and approval before merging, regardless of its scope or file count.
+
 ---
 
 ## Project Architecture
