@@ -4,7 +4,7 @@
  * @module
  */
 
-import { runStenoCli } from "./src/core/steno_cli.ts";
+import { DoctorError, runStenoCli } from "./src/core/steno_cli.ts";
 import { printHelp } from "./src/utils/cli.ts";
 import { buildError } from "./src/utils/output.ts";
 import { formatTauError, TauError } from "./src/utils/tau_error.ts";
@@ -62,6 +62,7 @@ async function runCli(): Promise<void> {
   try {
     await runStenoCli(Deno.args);
   } catch (error) {
+    if (error instanceof DoctorError) Deno.exit(1);
     buildError(
       error instanceof TauError
         ? formatTauError(error)
