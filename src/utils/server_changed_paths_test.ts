@@ -52,16 +52,12 @@ Deno.test({
       );
       await Deno.writeTextFile(pagePath, "# First");
       const steno = new Steno(configPath, false);
-      const runtime = steno as unknown as {
-        runtimeLoadingPromise: Promise<unknown>;
-        executeBuild: (dev: boolean, changedPaths?: string[]) => Promise<void>;
-      };
-      await runtime.runtimeLoadingPromise;
-      await runtime.executeBuild(true);
+      await steno["runtimeLoadingPromise"];
+      await steno["executeBuild"](true);
       const before = await Deno.stat(pagePath);
       await Deno.writeTextFile(pagePath, "# Later");
       await Deno.utime(pagePath, before.atime!, before.mtime!);
-      await runtime.executeBuild(true, [pagePath]);
+      await steno["executeBuild"](true, [pagePath]);
       assertStringIncludes(await Deno.readTextFile(join(output, "index.html")), "Later");
     } finally {
       await Deno.remove(root, { recursive: true });
