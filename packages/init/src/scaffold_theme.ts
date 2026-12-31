@@ -4,7 +4,7 @@
  * @module
  */
 
-import { isAbsolute, join, relative, resolve, toFileUrl } from "@std/path";
+import { isAbsolute, join, relative, SEPARATOR, toFileUrl } from "@std/path";
 import { c, checkOverwrite, heading, paint } from "./onboarding.ts";
 
 /** Options accepted by {@link scaffoldTheme}. */
@@ -34,13 +34,15 @@ function toIdentifier(name: string): string {
 export function scaffoldTheme(name: string, options: ThemeScaffoldOptions = {}): void {
   const themeName = toIdentifier(name);
   const root = options.targetDir ?? join(Deno.cwd(), themeName);
-  const path = relative(Deno.cwd(), resolve(root)).replaceAll("\\", "/");
+  const path = relative(Deno.cwd(), root);
+  const localPath = path.replaceAll(SEPARATOR, "/");
+  // A Windows destination on another drive has no relative path.
   const themePath = isAbsolute(path)
-    ? toFileUrl(resolve(root)).href
-    : path.startsWith("../")
-      ? path
-      : `./${path}`;
-  const themeHint = JSON.stringify(themePath);
+    ? toFileUrl(path).href
+    : localPath.startsWith("../")
+      ? localPath
+      : `./${localPath}`;
+  const themeHint = /^[\w./-]+$/.test(themePath) ? themePath : JSON.stringify(themePath);
   const modPath = join(root, "mod.ts");
   const denoJsonPath = join(root, "deno.json");
   const layoutPath = join(root, "layouts", "layout.tau");
