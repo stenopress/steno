@@ -44,7 +44,7 @@ From inside `my-site/`, run:
 deno task dev
 ```
 
-This builds your site and starts a local server. Open the link it prints (`http://localhost:5735/`
+This builds your site and starts a local server. Open the link it prints (`http://127.0.0.1:5735/`
 by default) in your browser. Now edit `content/index.md`, save the file, and watch the browser
 update on its own. That is the whole workflow: edit a Markdown file, save, see the result.
 

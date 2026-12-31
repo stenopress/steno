@@ -125,11 +125,17 @@ export function devServerReady(
   if (port !== preferredPort) {
     warn(`port ${preferredPort} is in use, switched to ${port}`);
   }
+  let localHostname = hostname;
+  if (hostname === "0.0.0.0") localHostname = "127.0.0.1";
+  if (hostname === "::") localHostname = "::1";
+  if (localHostname.includes(":") && !localHostname.startsWith("[")) {
+    localHostname = `[${localHostname}]`;
+  }
   console.log();
   console.log(`  ${c.green}steno${c.reset}  ${c.gray}dev server${c.reset}`);
   console.log();
   console.log(
-    `  ${c.gray}➜${c.reset}  ${c.bold}Local${c.reset}:   ${c.cyan}http://localhost:${port}/${c.reset}`,
+    `  ${c.gray}➜${c.reset}  ${c.bold}Local${c.reset}:   ${c.cyan}http://${localHostname}:${port}/${c.reset}`,
   );
   if (hostname === "0.0.0.0") {
     console.log(
