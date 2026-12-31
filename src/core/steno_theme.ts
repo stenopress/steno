@@ -60,27 +60,30 @@ async function loadBundledTheme(
   const localPath = bundledThemeLocalPath(localUrl);
   if (!localPath) return;
 
+  let localStat: Deno.FileInfo;
   try {
-    const stat = await Deno.stat(localPath);
-    if (stat.isDirectory) {
-      for (const themeFile of ["theme.yaml", "theme.yml"]) {
-        try {
-          if ((await Deno.stat(join(localPath, themeFile))).isFile) {
-            return await Theme.loadFromDirectory(localPath, themeConfig);
-          }
-        } catch {
-          // continue
-        }
+    localStat = await Deno.stat(localPath);
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return;
+    throw error;
+  }
+  if (localStat.isDirectory) {
+    for (const themeFile of ["theme.yaml", "theme.yml"]) {
+      let stat: Deno.FileInfo;
+      try {
+        stat = await Deno.stat(join(localPath, themeFile));
+      } catch (error) {
+        if (error instanceof Deno.errors.NotFound) continue;
+        throw error;
       }
-      return;
+      if (stat.isFile) return await Theme.loadFromDirectory(localPath, themeConfig);
     }
-
-    const themeModule = await import(localUrl.href);
-    const themeData = (themeModule.default || themeModule) as StenoTheme;
-    return new Theme(themeData, themeConfig);
-  } catch {
     return;
   }
+
+  const themeModule = await import(localUrl.href);
+  const themeData = (themeModule.default || themeModule) as StenoTheme;
+  return new Theme(themeData, themeConfig);
 }
 
 export async function loadTheme(
@@ -101,26 +104,25 @@ export async function loadTheme(
     if (isLocalThemePath(themeName)) {
       const themeDir = resolveLocalThemeDir(themeName);
 
-      const hasThemeYaml = ["theme.yaml", "theme.yml"].some((fileName) => {
-        try {
-          Deno.statSync(join(themeDir, fileName));
-          return true;
-        } catch {
-          return false;
-        }
-      });
-
-      if (hasThemeYaml) {
-        return await Theme.loadFromDirectory(themeDir, themeConfig);
-      }
-
       let resolvedPath = themeName.startsWith("file://") ? themeName : toFileUrl(themeDir).href;
 
       let stat: Deno.FileInfo | undefined;
       try {
         stat = Deno.statSync(new URL(resolvedPath));
-      } catch {
-        // Stat failed, try importing directly.
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      }
+
+      if (stat?.isDirectory) {
+        for (const fileName of ["theme.yaml", "theme.yml"]) {
+          try {
+            Deno.statSync(join(themeDir, fileName));
+          } catch (error) {
+            if (error instanceof Deno.errors.NotFound) continue;
+            throw error;
+          }
+          return await Theme.loadFromDirectory(themeDir, themeConfig);
+        }
       }
 
       if (stat?.isDirectory) {

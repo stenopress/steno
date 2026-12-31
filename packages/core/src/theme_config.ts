@@ -141,8 +141,9 @@ function validateObject(
   validateThemeConfig(theme, field.properties ?? {}, value, path);
   if (field.additionalProperties === false) {
     const knownProps = field.properties ?? {};
-    const extra = Object.keys(value).find((k) => !(k in knownProps));
-    if (extra) configError(theme, `${path}.${extra}`, "property is not declared by the schema.");
+    const extra = Object.keys(value).find((k) => !Object.hasOwn(knownProps, k));
+    if (extra !== undefined)
+      configError(theme, `${path}.${extra}`, "property is not declared by the schema.");
   }
 }
 
