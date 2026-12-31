@@ -1,5 +1,7 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
+import * as posix from "@std/path/posix";
+import * as windows from "@std/path/windows";
 import { buildSite } from "../core/build/build.ts";
 import {
   createDevServerHandler,
@@ -156,6 +158,20 @@ export function registerServerTests(): void {
       Error,
       "No available port found in range 5735-5736.",
     );
+  });
+
+  Deno.test("server: output filtering respects Windows and POSIX path casing", () => {
+    const output = String.raw`C:\site\DIST`;
+    assert(isTransactionalOutputPath(String.raw`C:\site\dist\index.html`, output, windows));
+    assert(
+      isTransactionalOutputPath(
+        String.raw`C:\site\.dist.steno-stage-abc\index.html`,
+        output,
+        windows,
+      ),
+    );
+    assert(!isTransactionalOutputPath(String.raw`C:\site\dist-notes\index.md`, output, windows));
+    assert(!isTransactionalOutputPath("/site/dist/index.html", "/site/DIST", posix));
   });
 
   Deno.test("server: ignores transactional output paths beside dist", () => {

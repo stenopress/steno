@@ -1,5 +1,6 @@
 import { contentType } from "@std/media-types";
-import { basename, dirname, extname, join, relative, resolve, SEPARATOR } from "@std/path";
+import * as nativePath from "@std/path";
+import { dirname, extname, join, resolve } from "@std/path";
 import { isPathInsideOrEqual, isOutputSibling } from "./fs.ts";
 import { buildError, changeDetected, devServerReady } from "./output.ts";
 import { errorMessage } from "./text.ts";
@@ -41,10 +42,20 @@ const MAX_PORT = 65535;
  * completed build. In zero-config mode the project root itself is watched,
  * which means those siblings must be ignored alongside the final output.
  */
-export function isTransactionalOutputPath(path: string, outputDir: string): boolean {
-  const absoluteOutput = resolve(outputDir);
-  const outputName = basename(absoluteOutput);
-  const [firstSegment] = relative(dirname(absoluteOutput), path).split(SEPARATOR, 1);
+export function isTransactionalOutputPath(
+  path: string,
+  outputDir: string,
+  paths = nativePath,
+): boolean {
+  const absoluteOutput = paths.resolve(outputDir);
+  let outputName = paths.basename(absoluteOutput);
+  let [firstSegment] = paths
+    .relative(paths.dirname(absoluteOutput), path)
+    .split(paths.SEPARATOR, 1);
+  if (paths.SEPARATOR === "\\") {
+    firstSegment = firstSegment.toLowerCase();
+    outputName = outputName.toLowerCase();
+  }
   return firstSegment === outputName || isOutputSibling(firstSegment, outputName);
 }
 
