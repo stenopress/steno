@@ -27,10 +27,15 @@ function toCamelCase(value: string): string {
   return value.replace(/-([a-z0-9])/g, (_match, char) => char.toUpperCase());
 }
 
-function toPascalCase(value: string): string {
-  const camel = toCamelCase(value);
-  return camel.charAt(0).toUpperCase() + camel.slice(1);
-}
+// Reserved words and names forbidden as bindings in strict mode.
+const RESERVED_BINDINGS = new Set(
+  (
+    "arguments await break case catch class const continue debugger default delete do else enum " +
+    "eval export extends false finally for function if implements import in instanceof interface " +
+    "let new null package private protected public return static super switch this throw true try " +
+    "typeof var void while with yield"
+  ).split(" "),
+);
 
 /**
  * Scaffolds a minimal, working Steno plugin: a `mod.ts` default-exporting
@@ -43,13 +48,12 @@ function toPascalCase(value: string): string {
  */
 export function scaffoldPlugin(name: string, options: PluginScaffoldOptions = {}): void {
   const pluginName = toIdentifier(name);
-  const camelName = toCamelCase(pluginName);
-  const reserved =
-    /^(?:arguments|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|eval|export|extends|false|finally|for|function|if|implements|import|in|instanceof|interface|let|new|null|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|var|void|while|with|yield)$/;
-  const identifier =
-    /^[0-9]/.test(camelName) || reserved.test(camelName) ? `plugin-${pluginName}` : pluginName;
-  const factoryName = toCamelCase(identifier);
-  const optionsTypeName = `${toPascalCase(identifier)}Options`;
+  const codeName =
+    /^\d/.test(pluginName) || RESERVED_BINDINGS.has(pluginName)
+      ? `plugin-${pluginName}`
+      : pluginName;
+  const factoryName = toCamelCase(codeName);
+  const optionsTypeName = `${factoryName[0].toUpperCase()}${factoryName.slice(1)}Options`;
   const root = options.targetDir ?? join(Deno.cwd(), pluginName);
   const modPath = join(root, "mod.ts");
   const testPath = join(root, "mod_test.ts");
