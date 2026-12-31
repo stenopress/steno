@@ -94,7 +94,7 @@ Before you open a pull request, run through this list:
 2. **Test coverage.** Add a focused test alongside whichever module or code path you changed.
    Touching the isolated plugin protocol (`src/plugins/isolated_protocol.ts`, `isolated_worker.ts`)
    needs coverage on both sides of the stdin/stdout boundary. Touching the Tau parser or compiler
-   should add or update a fixture under `src/utils/fixtures/tau/`.
+   should add or update a fixture in the [Tau fixture suite](https://github.com/stenopress/tau/tree/0.9.0/src/fixtures/tau).
 3. **Strict boundaries.** Export contracts as explicit `type` definitions where you can, and keep
    runtime imports one-way so you don't end up with circular dependencies down the line.
 4. **Code formatting.** Run the formatter before you commit:

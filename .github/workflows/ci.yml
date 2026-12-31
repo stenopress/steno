@@ -25,25 +25,29 @@ jobs:
         working-directory: steno
 
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: useblacksmith/checkout@v1
         with:
           ref: ${{ inputs.steno_sha || github.sha }}
           path: steno
 
-      - name: Checkout Tau
+      - &checkout-tau
+        name: Checkout Tau
         uses: useblacksmith/checkout@v1
         with:
           repository: stenopress/tau
           ref: ${{ inputs.tau_sha || vars.TAU_REF || '0.9.0' }}
           path: tau
 
-      - name: Setup Deno
+      - &setup-deno
+        name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: "2.9.4"
 
-      - name: Cache Deno dependencies
+      - &cache-deno
+        name: Cache Deno dependencies
         uses: actions/cache@v4
         with:
           path: |
@@ -74,7 +78,7 @@ jobs:
       - name: Test standalone engines
         run: deno task --cwd ../tau check && deno task --cwd packages/core check
 
-      - name: Run unit and conformance tests
+      - name: Run unit tests
         run: deno task test:unit
 
       - name: Test init package
@@ -96,6 +100,17 @@ jobs:
 
       - name: Test benchmark safeguards
         run: deno task test:benchmarks
+
+  benchmarks:
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    defaults:
+      run:
+        working-directory: steno
+    steps:
+      - *checkout
+      - *checkout-tau
+      - *setup-deno
+      - *cache-deno
 
       - name: Run performance benchmarks
         run: deno bench -A --json benchmarks > benchmark-results.json

@@ -82,29 +82,34 @@ Deno.test("scaffoldPlugin: writes a working mod.ts/test/README", async () => {
   assertStringIncludes(readme, `file:///absolute/path/to/my-cool-plugin/mod.ts`);
 });
 
-for (const name of ["smoke", "3d-viewer", "class"]) {
-  Deno.test(`scaffoldPlugin: the generated plugin "${name}" passes its own test`, () =>
-    withTempDir(async (dir) => {
-      scaffoldPlugin(name, { targetDir: dir });
+Deno.test("scaffoldPlugin: generated tests pass for ordinary, numeric and reserved names", () =>
+  withTempDir(async (dir) => {
+    const names = ["smoke", "3d-viewer", "class"];
+    for (const name of names) scaffoldPlugin(name, { targetDir: join(dir, name) });
 
-      const denoJsonPath = join(dir, "deno.json");
-      const denoJson = JSON.parse(await Deno.readTextFile(denoJsonPath));
-      denoJson.imports["@steno/steno"] = new URL("../../mod.ts", import.meta.url).href;
-      denoJson.minimumDependencyAge = {
-        age: "P1D",
-        exclude: ["jsr:@steno/core", "jsr:@steno/tau", "jsr:@steno/steno"],
-      };
-      await Deno.writeTextFile(denoJsonPath, JSON.stringify(denoJson, null, 2));
+    const denoJsonPath = join(dir, "smoke", "deno.json");
+    const denoJson = JSON.parse(await Deno.readTextFile(denoJsonPath));
+    denoJson.imports["@steno/steno"] = new URL("../../mod.ts", import.meta.url).href;
+    denoJson.minimumDependencyAge = {
+      age: "P1D",
+      exclude: ["jsr:@steno/core", "jsr:@steno/tau", "jsr:@steno/steno"],
+    };
+    await Deno.writeTextFile(denoJsonPath, JSON.stringify(denoJson, null, 2));
 
-      const { code, stderr } = await new Deno.Command(Deno.execPath(), {
-        args: ["test", "-A", "mod_test.ts"],
-        cwd: dir,
-        stderr: "piped",
-      }).output();
-      assertEquals(code, 0, new TextDecoder().decode(stderr));
-    }),
-  );
-}
+    const { code, stderr } = await new Deno.Command(Deno.execPath(), {
+      args: [
+        "test",
+        "-A",
+        "--config",
+        denoJsonPath,
+        ...names.map((name) => join(name, "mod_test.ts")),
+      ],
+      cwd: dir,
+      stderr: "piped",
+    }).output();
+    assertEquals(code, 0, new TextDecoder().decode(stderr));
+  }),
+);
 
 Deno.test("scaffoldPlugin: refuses to overwrite existing files without --force", async () => {
   const dir = await Deno.makeTempDir({ prefix: "steno_init_plugin_test_" });
