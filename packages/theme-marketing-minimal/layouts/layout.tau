@@ -1,5 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="
+  {#if theme.accent}--theme-accent: { theme.accent };{/if}
+  {#if theme.accentHover}--theme-accent-hover: { theme.accentHover };{/if}
+  {#if theme.accentFg}--theme-accent-fg: { theme.accentFg };{/if}
+  {#if theme.accentDark}--theme-accent-dark: { theme.accentDark };{/if}
+  {#if theme.accentDarkHover}--theme-accent-dark-hover: { theme.accentDarkHover };{/if}
+  {#if theme.accentDarkFg}--theme-accent-dark-fg: { theme.accentDarkFg };{/if}
+">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -29,7 +36,7 @@
             </div>
           </div>
         </section>
-        <section class="feature-section">
+        <section class="feature-section" id="content">
           <div class="content-shell">{@html content}</div>
         </section>
       {/if}
@@ -37,17 +44,13 @@
 
     <footer class="site-footer">
       <div class="footer-container">
-        <div>
-          <img src="/assets/steno-logo.svg" alt="Steno" />
-          <p>Write Markdown. Ship a website.</p>
-        </div>
-        <div class="footer-links">
-          <a href="#features">Features</a>
-          <a href="#start">Get started</a>
-          <a href={theme.githubUrl}>GitHub</a>
-          <a href={theme.jsrUrl}>JSR</a>
-        </div>
-        <p>MIT licensed · Built with Steno</p>
+        {#if theme.githubUrl || theme.jsrUrl}
+          <div class="footer-links">
+            {#if theme.githubUrl}<a href={theme.githubUrl}>GitHub</a>{/if}
+            {#if theme.jsrUrl}<a href={theme.jsrUrl}>JSR</a>{/if}
+          </div>
+        {/if}
+        <p>&copy; { site.title }. Built with Steno.</p>
       </div>
     </footer>
   </body>

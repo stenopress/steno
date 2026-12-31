@@ -3,6 +3,7 @@ import { resolve } from "@std/path";
 import { Theme } from "../src/theme/theme.ts";
 import { parseFrontmatter } from "../src/utils/frontmatter.ts";
 import { scaffoldTheme } from "../packages/init/src/scaffold_theme.ts";
+import marketing from "../packages/theme-marketing-minimal/mod.ts";
 import minimal from "../packages/theme-minimal/mod.ts";
 
 Deno.test("theme layouts render escaped descriptions", async () => {
@@ -78,4 +79,61 @@ Deno.test("minimal validation agrees across load paths", async () => {
     assertThrows(() => theme.resolveConfig({ accent: 123 }));
     assertEquals(theme.resolveConfig({ accent: "rebeccapurple" }).accent, "rebeccapurple");
   }
+});
+
+Deno.test("marketing layout uses the site's settings instead of Steno's", async () => {
+  const dir = "packages/theme-marketing-minimal";
+  const css = await Deno.readTextFile(`${dir}/assets/style.css`);
+  for (const theme of [new Theme(marketing), await Theme.loadFromDirectory(resolve(dir))]) {
+    const render = (config: Record<string, unknown>) =>
+      theme.renderLayout("layout", "<h2>Details</h2>", {
+        site: { title: "Launch & Co", description: "", author: "" },
+        theme: { name: "marketing-minimal", version: "1", ...theme.resolveConfig(config) },
+      });
+
+    const html = await render({});
+    const footer = html.slice(html.indexOf("<footer"));
+    assertStringIncludes(footer, "&copy; Launch &amp; Co. Built with Steno.");
+    for (const text of ["<img", "<a ", "MIT"]) assertEquals(footer.includes(text), false);
+    for (const [, anchor] of html.matchAll(/href="?#([\w-]+)/g)) {
+      assertStringIncludes(html, `id="${anchor}"`);
+    }
+
+    const custom = await render({
+      accent: "#ff0000",
+      accentHover: "#ee0000",
+      accentFg: "#dd0000",
+      accentDark: "#00ff00",
+      accentDarkHover: "#00ee00",
+      accentDarkFg: "#00dd00",
+      githubUrl: "https://example.com/code",
+    });
+    assertStringIncludes(custom, "https://example.com/code");
+    assertEquals(custom.includes("JSR"), false);
+    const [, light, dark] =
+      css.match(
+        /\n(:root \{[^}]*--theme-[^}]*\})[^]*?@media \(prefers-color-scheme: dark\) \{([^}]*)\}/,
+      ) ?? [];
+    for (const [variable, value, scheme] of [
+      ["--theme-accent", "#ff0000", light],
+      ["--theme-accent-hover", "#ee0000", light],
+      ["--theme-accent-fg", "#dd0000", light],
+      ["--theme-accent-dark", "#00ff00", dark],
+      ["--theme-accent-dark-hover", "#00ee00", dark],
+      ["--theme-accent-dark-fg", "#00dd00", dark],
+    ]) {
+      assertStringIncludes(custom, `${variable}: ${value};`);
+      assertStringIncludes(scheme ?? "", `var(${variable},`);
+    }
+  }
+});
+
+Deno.test("marketing gallery styles stay inside the gallery", async () => {
+  const css = await Deno.readTextFile("packages/theme-marketing-minimal/assets/style.css");
+  const selectors = css.match(/^.*\.docs-(?:page|side)\b.*$/gm) ?? [];
+  assertEquals(selectors.length > 0, true);
+  assertEquals(
+    selectors.filter((selector) => !selector.includes(".theme-preview-docs ")),
+    [],
+  );
 });

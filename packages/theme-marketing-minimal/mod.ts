@@ -19,8 +19,8 @@ const defaultConfig = {
   primaryUrl: "#content",
   secondaryLabel: "Learn more",
   secondaryUrl: "#content",
-  githubUrl: "https://github.com/stenopress/steno",
-  jsrUrl: "https://jsr.io/@steno/steno",
+  githubUrl: "",
+  jsrUrl: "",
 };
 
 const configSchema = Object.fromEntries(
