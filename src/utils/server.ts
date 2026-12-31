@@ -270,7 +270,7 @@ export function createDevServerHandler(outputDir: string): {
 
 /** Creates a preview-server handler for static files. */
 export function createPreviewHandler(outputDir: string): (request: Request) => Promise<Response> {
-  return createStaticHandler(outputDir, false);
+  return createStaticHandler(outputDir);
 }
 
 /**
@@ -294,16 +294,6 @@ export async function processWatchEvents(
 ): Promise<void> {
   const ignoredPaths = options.ignoredPaths ?? [];
   const debounceMs = options.debounceMs ?? DEFAULT_WATCH_DEBOUNCE_MS;
-  // Temporary diagnostic for tracking down what's re-triggering a rebuild
-  // with no real edit - set STENO_DEBUG_WATCH=1 to print every raw watch
-  // event that survives the ignoredPaths filter. Guarded because tests run
-  // without --allow-env.
-  let debugWatch = false;
-  try {
-    debugWatch = Deno.env.get("STENO_DEBUG_WATCH") === "1";
-  } catch {
-    // No env permission - debug logging just stays off.
-  }
 
   let pending = false;
   const changedPaths = new Set<string>();
@@ -357,9 +347,6 @@ export async function processWatchEvents(
     if (event.paths.length === 0) unknownPaths = true;
     for (const path of relevantPaths) changedPaths.add(path);
 
-    if (debugWatch) {
-      console.error("[watch]", event.kind, event.paths, "ignoredPaths:", ignoredPaths);
-    }
     scheduleRebuild();
   }
 
@@ -476,12 +463,11 @@ export async function startPreviewServer(
 
   const hostname = "127.0.0.1";
   const port = await findAvailablePort(preferredPort, { hostname });
-  const handler = createPreviewHandler(outputDir);
 
   const server = Deno.serve({
     hostname,
     port,
-    handler,
+    handler: createPreviewHandler(outputDir),
     onListen: () => {
       console.log(`Preview: http://${hostname}:${port}/`);
     },
