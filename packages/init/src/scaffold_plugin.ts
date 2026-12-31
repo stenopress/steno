@@ -4,7 +4,7 @@
  * @module
  */
 
-import { join } from "@std/path";
+import { join, resolve, toFileUrl } from "@std/path";
 import { c, checkOverwrite, heading, paint } from "./onboarding.ts";
 
 /** Options accepted by {@link scaffoldPlugin}. */
@@ -43,8 +43,13 @@ function toPascalCase(value: string): string {
  */
 export function scaffoldPlugin(name: string, options: PluginScaffoldOptions = {}): void {
   const pluginName = toIdentifier(name);
-  const factoryName = toCamelCase(pluginName);
-  const optionsTypeName = `${toPascalCase(pluginName)}Options`;
+  const camelName = toCamelCase(pluginName);
+  const reserved =
+    /^(?:arguments|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|eval|export|extends|false|finally|for|function|if|implements|import|in|instanceof|interface|let|new|null|package|private|protected|public|return|static|super|switch|this|throw|true|try|typeof|var|void|while|with|yield)$/;
+  const identifier =
+    /^[0-9]/.test(camelName) || reserved.test(camelName) ? `plugin-${pluginName}` : pluginName;
+  const factoryName = toCamelCase(identifier);
+  const optionsTypeName = `${toPascalCase(identifier)}Options`;
   const root = options.targetDir ?? join(Deno.cwd(), pluginName);
   const modPath = join(root, "mod.ts");
   const testPath = join(root, "mod_test.ts");
@@ -191,6 +196,8 @@ deno task test
   console.log(`${paint(c.purpleBold, "◆")} ${paint(c.whiteBold, "Plugin scaffolded!")}`);
   console.log();
   console.log(`  Point a site at it (see README.md for the full config):`);
-  console.log(`  ${paint(c.cyanBold, `plugins:\n    - package: file://${root}/mod.ts`)}`);
+  console.log(
+    `  ${paint(c.cyanBold, `plugins:\n    - package: ${toFileUrl(resolve(modPath)).href}`)}`,
+  );
   console.log();
 }
