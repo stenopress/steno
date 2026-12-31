@@ -7,12 +7,15 @@ import { errorMessage } from "./text.ts";
 
 export const DEFAULT_DEV_PORT = 5735;
 
+/** The dev server's own path for live reload, which no page of a site should use. */
+export const RELOAD_PATH = "/__steno/reload";
+
 const reloadScript = `
   <script>
     if (typeof(EventSource) !== "undefined") {
       let eventSource;
       function connect() {
-        eventSource = new EventSource("/reload");
+        eventSource = new EventSource("${RELOAD_PATH}");
         eventSource.onmessage = function(_event) {
           location.reload();
         };
@@ -120,6 +123,10 @@ export function createStaticHandler(
   liveReload = false,
 ): (request: Request) => Promise<Response> {
   const absoluteOutput = resolve(outputDir);
+  const renderHtml = (contents: Uint8Array): string => {
+    const html = new TextDecoder().decode(contents);
+    return liveReload ? injectReloadScript(html) : html;
+  };
 
   return async (request) => {
     const url = new URL(request.url);
@@ -128,6 +135,11 @@ export function createStaticHandler(
     try {
       pathname = decodeURIComponent(url.pathname);
     } catch {
+      return new Response("400 - Bad Request", { status: 400 });
+    }
+
+    // No file name holds a NUL, and Deno throws on one.
+    if (pathname.includes("\0")) {
       return new Response("400 - Bad Request", { status: 400 });
     }
 
@@ -144,15 +156,18 @@ export function createStaticHandler(
     try {
       const stat = await Deno.stat(filePath);
       if (stat.isDirectory) {
-        filePath = join(filePath, "index.html");
+        // Relative links in the page need the slash. A path that starts with
+        // two slashes would lead to another host.
+        await Deno.stat(join(filePath, "index.html"));
+        const location = `${url.pathname.replace(/^\/+/, "/")}/${url.search}`;
+        return new Response(null, { status: 302, headers: { Location: location } });
       }
 
       const contents = await Deno.readFile(filePath);
       const contentType = getContentType(filePath);
 
       if (contentType.startsWith("text/html")) {
-        const html = new TextDecoder().decode(contents);
-        return new Response(liveReload ? injectReloadScript(html) : html, {
+        return new Response(renderHtml(contents), {
           headers: { "Content-Type": contentType },
         });
       }
@@ -161,12 +176,12 @@ export function createStaticHandler(
         headers: { "Content-Type": contentType },
       });
     } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) throw error;
+      if (!isMissingFile(error)) throw error;
 
       const notFoundPath = join(absoluteOutput, "404.html");
 
       try {
-        return new Response(await Deno.readFile(notFoundPath), {
+        return new Response(renderHtml(await Deno.readFile(notFoundPath)), {
           status: 404,
           headers: { "Content-Type": "text/html; charset=utf-8" },
         });
@@ -179,6 +194,15 @@ export function createStaticHandler(
       }
     }
   };
+}
+
+/** Whether no file can have the requested path: a missing one, one below a file, or a name too long. */
+function isMissingFile(error: unknown): boolean {
+  return (
+    error instanceof Deno.errors.NotFound ||
+    error instanceof Deno.errors.NotADirectory ||
+    (error instanceof Error && "code" in error && error.code === "ENAMETOOLONG")
+  );
 }
 
 function getContentType(filePath: string): string {
@@ -213,7 +237,7 @@ export function createDevServerHandler(outputDir: string): {
   const handler = (req: Request, info?: Deno.ServeHandlerInfo): Promise<Response> => {
     const url = new URL(req.url);
 
-    if (url.pathname !== "/reload") {
+    if (url.pathname !== RELOAD_PATH) {
       return staticHandler(req);
     }
 
@@ -404,7 +428,8 @@ export async function startDevServer(
   const { handler, broadcastReload, setOutputDir } = createDevServerHandler(served);
   const port = await findAvailablePort(preferredPort, { hostname });
 
-  Deno.serve({ port, hostname, handler });
+  // devServerReady prints the address.
+  Deno.serve({ port, hostname, handler, onListen: () => {} });
 
   devServerReady(port, preferredPort, hostname);
 

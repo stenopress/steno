@@ -217,8 +217,7 @@ production output without watching, and `doctor` reports common project/configur
 server's port, which defaults to 4173 and searches upward for the next available port the same way
 `dev` does. `dev`'s port comes from `devPort` in config instead (see above), since it has no
 `--port` flag of its own. `preview` requires a prior `build`: it fails with an error naming the
-missing output directory if `dist/` does not exist yet. `preview` always binds to `127.0.0.1`; `dev`
-binds to `0.0.0.0`.
+missing output directory if `dist/` does not exist yet. Both servers only listen on `127.0.0.1`.
 
 ## See also
 

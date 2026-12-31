@@ -125,11 +125,13 @@ export function devServerReady(
   if (port !== preferredPort) {
     warn(`port ${preferredPort} is in use, switched to ${port}`);
   }
+  // The address of this server: localhost can lead to another one on IPv6.
+  const local = hostname === "0.0.0.0" ? "127.0.0.1" : hostname;
   console.log();
   console.log(`  ${c.green}steno${c.reset}  ${c.gray}dev server${c.reset}`);
   console.log();
   console.log(
-    `  ${c.gray}➜${c.reset}  ${c.bold}Local${c.reset}:   ${c.cyan}http://localhost:${port}/${c.reset}`,
+    `  ${c.gray}➜${c.reset}  ${c.bold}Local${c.reset}:   ${c.cyan}http://${local}:${port}/${c.reset}`,
   );
   if (hostname === "0.0.0.0") {
     console.log(

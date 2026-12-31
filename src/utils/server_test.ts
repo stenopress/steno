@@ -11,7 +11,9 @@ import {
   injectReloadScript,
   isTransactionalOutputPath,
   processWatchEvents,
+  RELOAD_PATH,
   resolveWatchComparisonPath,
+  startDevServer,
   startPreviewServer,
 } from "./server.ts";
 
@@ -60,7 +62,7 @@ export function registerServerTests(): void {
     const html = "<html><body><h1>Hi</h1></body></html>";
     const out = injectReloadScript(html);
 
-    assertStringIncludes(out, 'new EventSource("/reload")');
+    assertStringIncludes(out, `new EventSource("${RELOAD_PATH}")`);
     assertStringIncludes(out, "</body>");
   });
 
@@ -97,21 +99,21 @@ export function registerServerTests(): void {
       const htmlResponse = await handler(new Request("http://localhost:5735/"));
       assertEquals(htmlResponse.status, 200);
       assertEquals(htmlResponse.headers.get("Content-Type"), "text/html; charset=utf-8");
-      assertStringIncludes(await htmlResponse.text(), 'new EventSource("/reload")');
+      assertStringIncludes(await htmlResponse.text(), `new EventSource("${RELOAD_PATH}")`);
 
       const cssResponse = await handler(new Request("http://localhost:5735/style.css"));
       assertEquals(cssResponse.status, 200);
       assertEquals(cssResponse.headers.get("Content-Type"), "text/css; charset=utf-8");
       assertEquals(await cssResponse.text(), "body { color: red; }");
 
-      const reloadResponse = await handler(new Request("http://localhost:5735/reload"));
+      const reloadResponse = await handler(new Request(`http://localhost:5735${RELOAD_PATH}`));
       assertEquals(reloadResponse.status, 200);
       assertEquals(reloadResponse.headers.get("Content-Type"), "text/event-stream");
     },
   });
 
   Deno.test({
-    name: "server: navigating away closes the stale /reload stream instead of leaking it",
+    name: "server: navigating away closes the stale reload stream instead of leaking it",
     permissions: { read: true, write: true },
     fn: async () => {
       const tempDir = Deno.makeTempDirSync();
@@ -123,7 +125,7 @@ export function registerServerTests(): void {
         resolveCompleted = resolve;
       });
       const { handler, broadcastReload } = createDevServerHandler(tempDir);
-      const reloadResponse = await handler(new Request("http://localhost:5735/reload"), {
+      const reloadResponse = await handler(new Request(`http://localhost:5735${RELOAD_PATH}`), {
         completed,
         remoteAddr: { transport: "tcp", hostname: "127.0.0.1", port: 0 },
       });
@@ -383,6 +385,136 @@ export function registerServerTests(): void {
     },
   });
 
+  for (const [name, createHandler] of [
+    ["dev", (dir: string) => createDevServerHandler(dir).handler],
+    ["preview", createPreviewHandler],
+  ] as const) {
+    Deno.test({
+      name: `server: ${name} redirects a directory to its slash form`,
+      permissions: { read: true, write: true },
+      fn: async () => {
+        const root = await Deno.makeTempDir();
+        try {
+          await Deno.mkdir(join(root, "docs", "my page"), { recursive: true });
+          await Deno.mkdir(join(root, "reload"));
+          await Deno.mkdir(join(root, "assets"));
+          await Deno.writeTextFile(join(root, "docs", "my page", "index.html"), "<p>Page</p>");
+          await Deno.writeTextFile(join(root, "reload", "index.html"), "<p>Reload</p>");
+          const handler = createHandler(root);
+
+          for (const [path, location] of [
+            ["/docs/my%20page", "/docs/my%20page/"],
+            ["/reload?a=1&b=%2F", "/reload/?a=1&b=%2F"],
+            // Not `//reload/`, which would lead to a host with that name.
+            ["//reload", "/reload/"],
+          ]) {
+            const response = await handler(new Request(`http://localhost${path}`));
+            assertEquals([response.status, response.headers.get("Location")], [302, location]);
+            const page = await handler(new Request(`http://localhost${location}`));
+            assertEquals(page.status, 200);
+            assertEquals(page.headers.get("Content-Type"), "text/html; charset=utf-8");
+            await page.body?.cancel();
+          }
+
+          const noIndex = await handler(new Request("http://localhost/assets"));
+          assertEquals(noIndex.status, 404);
+        } finally {
+          await Deno.remove(root, { recursive: true });
+        }
+      },
+    });
+
+    Deno.test({
+      name: `server: ${name} answers unusable paths with a client error`,
+      permissions: { read: true, write: true },
+      fn: async () => {
+        const root = await Deno.makeTempDir();
+        try {
+          await Deno.writeTextFile(join(root, "style.css"), "body {}");
+          const handler = createHandler(root);
+          for (const [path, status] of [
+            ["/style.css/x", 404],
+            ["/style.css/", 404],
+            [`/${"a".repeat(300)}`, 404],
+            ["/style.css%00", 400],
+            ["/%00/", 400],
+          ] as const) {
+            const response = await handler(new Request(`http://localhost${path}`));
+            assertEquals([path, response.status], [path, status]);
+            await response.body?.cancel();
+          }
+        } finally {
+          await Deno.remove(root, { recursive: true });
+        }
+      },
+    });
+  }
+
+  Deno.test({
+    name: "server: only dev adds live reload to a custom 404 page",
+    permissions: { read: true, write: true },
+    fn: async () => {
+      const root = await Deno.makeTempDir();
+      try {
+        await Deno.writeTextFile(join(root, "404.html"), "<html><body>Missing</body></html>");
+        for (const [handler, reloads] of [
+          [createDevServerHandler(root).handler, true],
+          [createPreviewHandler(root), false],
+        ] as const) {
+          const response = await handler(new Request("http://localhost/missing"));
+          assertEquals(response.status, 404);
+          assertEquals(response.headers.get("Content-Type"), "text/html; charset=utf-8");
+          const html = await response.text();
+          assertStringIncludes(html, "Missing");
+          assertEquals(html.includes("EventSource"), reloads);
+        }
+      } finally {
+        await Deno.remove(root, { recursive: true });
+      }
+    },
+  });
+
+  Deno.test({
+    name: "server: dev prints the address it listens on once",
+    permissions: { read: true, write: true, net: true },
+    fn: async () => {
+      const root = await Deno.makeTempDir();
+      const { watchFs, serve } = Deno;
+      const { log } = console;
+      const lines: string[] = [];
+      const shutdown = new AbortController();
+      let server: Deno.HttpServer | undefined;
+      try {
+        await Deno.writeTextFile(join(root, "index.html"), "<p>Home</p>");
+        console.log = (...args) => lines.push(args.join(" "));
+        Object.assign(Deno, {
+          watchFs: () => ({ async *[Symbol.asyncIterator]() {}, [Symbol.dispose]() {} }),
+          serve: (options: Deno.ServeTcpOptions & { handler: Deno.ServeHandler }) =>
+            (server = serve({
+              ...options,
+              // Without a callback Deno prints the address itself, past console.log.
+              onListen:
+                options.onListen ??
+                (({ hostname, port }) => lines.push(`Listening on http://${hostname}:${port}/`)),
+              signal: shutdown.signal,
+            })),
+        });
+        await startDevServer(root, () => {}, root);
+
+        const [url = "", ...others] = lines.join("\n").match(/http:\/\/[\w.:]+\//g) ?? [];
+        assertEquals(others, []);
+        assertEquals(new URL(url).hostname, "127.0.0.1");
+        assertEquals(await (await fetch(url)).text(), "<p>Home</p>");
+      } finally {
+        console.log = log;
+        Object.assign(Deno, { watchFs, serve });
+        shutdown.abort();
+        await server?.finished;
+        await Deno.remove(root, { recursive: true });
+      }
+    },
+  });
+
   Deno.test({
     name: "server: preview serves routes and assets without dev behavior",
     permissions: { read: true, write: true },
@@ -421,7 +553,7 @@ export function registerServerTests(): void {
         assertEquals(missing.status, 404);
         assertStringIncludes(await missing.text(), "Custom missing page");
 
-        const reload = await handler(new Request("http://localhost/reload"));
+        const reload = await handler(new Request(`http://localhost${RELOAD_PATH}`));
         assertEquals(reload.status, 404);
         assertEquals(reload.headers.get("Content-Type"), "text/html; charset=utf-8");
 
