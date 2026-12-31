@@ -7,12 +7,13 @@ import { errorMessage } from "./text.ts";
 
 export const DEFAULT_DEV_PORT = 5735;
 
+const reloadPath = "/__steno/reload";
 const reloadScript = `
   <script>
     if (typeof(EventSource) !== "undefined") {
       let eventSource;
       function connect() {
-        eventSource = new EventSource("/reload");
+        eventSource = new EventSource("${reloadPath}");
         eventSource.onmessage = function(_event) {
           location.reload();
         };
@@ -130,6 +131,9 @@ export function createStaticHandler(
     } catch {
       return new Response("400 - Bad Request", { status: 400 });
     }
+    if (pathname.includes("\0")) {
+      return new Response("400 - Bad Request", { status: 400 });
+    }
 
     let filePath = resolve(absoluteOutput, `.${pathname}`);
 
@@ -137,14 +141,17 @@ export function createStaticHandler(
       return new Response("404 - Not Found", { status: 404 });
     }
 
-    if (pathname.endsWith("/")) {
-      filePath = join(filePath, "index.html");
-    }
+    const trailingSlash = pathname.endsWith("/");
+    if (trailingSlash) filePath = join(filePath, "index.html");
 
     try {
       const stat = await Deno.stat(filePath);
-      if (stat.isDirectory) {
-        filePath = join(filePath, "index.html");
+      if (stat.isDirectory) filePath = join(filePath, "index.html");
+      if ((trailingSlash || stat.isDirectory) && !url.pathname.endsWith("/")) {
+        const index = stat.isDirectory ? await Deno.stat(filePath) : stat;
+        if (!index.isFile) return notFound();
+        url.pathname += "/";
+        return Response.redirect(url, 302);
       }
 
       const contents = await Deno.readFile(filePath);
@@ -161,24 +168,34 @@ export function createStaticHandler(
         headers: { "Content-Type": contentType },
       });
     } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) throw error;
-
-      const notFoundPath = join(absoluteOutput, "404.html");
-
-      try {
-        return new Response(await Deno.readFile(notFoundPath), {
-          status: 404,
-          headers: { "Content-Type": "text/html; charset=utf-8" },
-        });
-      } catch (notFoundError) {
-        if (!(notFoundError instanceof Deno.errors.NotFound)) {
-          throw notFoundError;
-        }
-
-        return new Response("404 - Not Found", { status: 404 });
-      }
+      if (!isMissingFile(error)) throw error;
+      return notFound();
     }
   };
+
+  async function notFound(): Promise<Response> {
+    try {
+      const contents = await Deno.readFile(join(absoluteOutput, "404.html"));
+      return new Response(
+        liveReload ? injectReloadScript(new TextDecoder().decode(contents)) : contents,
+        {
+          status: 404,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        },
+      );
+    } catch (error) {
+      if (!isMissingFile(error)) throw error;
+      return new Response("404 - Not Found", { status: 404 });
+    }
+  }
+}
+
+function isMissingFile(error: unknown): boolean {
+  return (
+    error instanceof Deno.errors.NotFound ||
+    error instanceof Deno.errors.NotADirectory ||
+    (error instanceof Error && "code" in error && error.code === "ENAMETOOLONG")
+  );
 }
 
 function getContentType(filePath: string): string {
@@ -213,7 +230,7 @@ export function createDevServerHandler(outputDir: string): {
   const handler = (req: Request, info?: Deno.ServeHandlerInfo): Promise<Response> => {
     const url = new URL(req.url);
 
-    if (url.pathname !== "/reload") {
+    if (url.pathname !== reloadPath) {
       return staticHandler(req);
     }
 
@@ -255,7 +272,7 @@ export function createDevServerHandler(outputDir: string): {
 
 /** Creates a preview-server handler for static files. */
 export function createPreviewHandler(outputDir: string): (request: Request) => Promise<Response> {
-  return createStaticHandler(outputDir, false);
+  return createStaticHandler(outputDir);
 }
 
 /**
@@ -279,16 +296,6 @@ export async function processWatchEvents(
 ): Promise<void> {
   const ignoredPaths = options.ignoredPaths ?? [];
   const debounceMs = options.debounceMs ?? DEFAULT_WATCH_DEBOUNCE_MS;
-  // Temporary diagnostic for tracking down what's re-triggering a rebuild
-  // with no real edit - set STENO_DEBUG_WATCH=1 to print every raw watch
-  // event that survives the ignoredPaths filter. Guarded because tests run
-  // without --allow-env.
-  let debugWatch = false;
-  try {
-    debugWatch = Deno.env.get("STENO_DEBUG_WATCH") === "1";
-  } catch {
-    // No env permission - debug logging just stays off.
-  }
 
   let pending = false;
   const changedPaths = new Set<string>();
@@ -342,9 +349,6 @@ export async function processWatchEvents(
     if (event.paths.length === 0) unknownPaths = true;
     for (const path of relevantPaths) changedPaths.add(path);
 
-    if (debugWatch) {
-      console.error("[watch]", event.kind, event.paths, "ignoredPaths:", ignoredPaths);
-    }
     scheduleRebuild();
   }
 
@@ -404,9 +408,12 @@ export async function startDevServer(
   const { handler, broadcastReload, setOutputDir } = createDevServerHandler(served);
   const port = await findAvailablePort(preferredPort, { hostname });
 
-  Deno.serve({ port, hostname, handler });
-
-  devServerReady(port, preferredPort, hostname);
+  Deno.serve({
+    port,
+    hostname,
+    handler,
+    onListen: ({ hostname, port }) => devServerReady(port, preferredPort, hostname),
+  });
 
   let resolvedOutput = await resolveWatchComparisonPath(served);
   let building = false;
@@ -458,12 +465,11 @@ export async function startPreviewServer(
 
   const hostname = "127.0.0.1";
   const port = await findAvailablePort(preferredPort, { hostname });
-  const handler = createPreviewHandler(outputDir);
 
   const server = Deno.serve({
     hostname,
     port,
-    handler,
+    handler: createPreviewHandler(outputDir),
     onListen: () => {
       console.log(`Preview: http://${hostname}:${port}/`);
     },
