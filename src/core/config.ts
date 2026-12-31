@@ -1,7 +1,7 @@
 import { parse as parseToml } from "@std/toml";
 import { parse as parseYaml } from "@std/yaml";
 import { dirname, fromFileUrl } from "@std/path";
-import { loadIsolatedPlugin } from "../plugins/isolated_plugin.ts";
+import { disposeIsolatedPlugins, loadIsolatedPlugin } from "../plugins/isolated_plugin.ts";
 import { isStenoPlugin } from "../plugins/plugins.ts";
 import { pluginSourceRevisions } from "../plugins/source_revision.ts";
 import type { PluginEntry, PluginSourcePolicy, SiteConfig, StenoPlugin } from "../types.ts";
@@ -400,6 +400,7 @@ export async function loadPlugins(
       plugins.push(plugin);
     } catch (err) {
       if (entry.mode === "isolated") {
+        disposeIsolatedPlugins(plugins);
         throw new Error(
           `Failed to load isolated plugin "${packageName}" from the configured plugin entry: ${errorMessage(err)}. Check its permissions and pinned source, then compare its requirements with the isolated plugin policy.`,
           { cause: err },

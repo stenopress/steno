@@ -1,4 +1,4 @@
-import { disposeIsolatedPlugins } from "../plugins/isolated_plugin.ts";
+import { disposeIsolatedPlugins, scopePluginToBuild } from "../plugins/isolated_plugin.ts";
 import { isStenoPlugin } from "../plugins/plugins.ts";
 import type { Theme } from "../theme/theme.ts";
 import type { SiteConfig, StenoHooks, StenoPlugin } from "../types.ts";
@@ -24,6 +24,7 @@ export class Steno {
   private config!: SiteConfig;
   private theme?: Theme;
   private readonly autoBuildOnInit: boolean;
+  private cancellation = new AbortController();
   private plugins: StenoPlugin[] = [];
   private sitePlugins: StenoPlugin[] = [];
   private sitePluginsSignature: string | null = null;
@@ -68,34 +69,12 @@ export class Steno {
   }
 
   /**
-   * Re-reads the config file, reloads the theme it points at, and resolves
-   * plugins, updating `config`/`theme`/`plugins` in place. Called once at
-   * construction and again before every dev-server rebuild, so editing the
-   * config or switching a theme takes effect without restarting `dev`.
-   *
-   * Trusted site plugins are re-instantiated only when `config.plugins`
-   * or a local entry point's source changed since the last call - re-running every trusted
-   * plugin's factory (which can do real work, like Shiki loading its
-   * grammars) on every dev-server rebuild was pure waste when nothing
-   * about the plugin config changed. Isolated plugins are exempt: their
-   * worker is intentionally disposed at the end of every build (see
-   * `executeBuild`'s `finally`), so reusing a stale isolated plugin object
-   * would mean talking to an already-terminated subprocess. Any isolated
-   * entry in the config falls back to reloading every plugin, unchanged
-   * from prior behavior.
-   *
-   * A theme or trusted plugin that fails to load is fatal outside `dev`
-   * (`steno build`, and the constructor's initial load when the process
-   * isn't running `steno dev`): a build that silently drops its configured
-   * theme or plugins doesn't match its own config, which is worse than
-   * failing loudly. `dev` stays permissive - every failure is still printed,
-   * it just doesn't stop the dev server, so iterating on a broken theme or
-   * plugin doesn't require getting it right first. `dev` defaults to
-   * whether the running process is actually the `dev` command, since the
-   * constructor can't otherwise know which command will call `build()`/
-   * `dev()` next; `executeBuild` always passes its own `dev` explicitly.
+   * Reloads the runtime before each dev build. Configurations with only trusted plugins
+   * can reuse them while entries, source revisions and policy remain unchanged.
+   * The constructor infers dev mode from the CLI until the caller selects a command.
    */
   private async loadRuntime(dev: boolean = Deno.args.includes("dev")): Promise<ResolvedProject> {
+    disposeIsolatedPlugins(this.plugins);
     const project = await resolveProject(this.configPath, undefined, this.buildState.pageCache);
     this.config = project.config;
     const diagnostics = new DiagnosticBag(
@@ -179,12 +158,19 @@ export class Steno {
       seenPluginNames.add(plugin.name);
     }
 
-    enforceDiagnostics(diagnostics, dev);
+    try {
+      enforceDiagnostics(diagnostics, dev);
+    } catch (error) {
+      disposeIsolatedPlugins(this.plugins);
+      throw error;
+    }
     return project;
   }
 
   /** Core execution method for triggering a site build orchestration. */
   private async executeBuild(dev: boolean, changedPaths?: string[]): Promise<void> {
+    const lifetime = new AbortController();
+    const signal = AbortSignal.any([this.cancellation.signal, lifetime.signal]);
     if (dev) {
       const pageCache = this.buildState.pageCache!;
       if (changedPaths === undefined) {
@@ -213,12 +199,14 @@ export class Steno {
     }
     const project = dev ? await this.loadRuntime(true) : await this.runtimeLoadingPromise;
 
+    const plugins = this.plugins;
     try {
+      signal.throwIfAborted();
       await buildSite({
         config: this.config,
         configPath: project.mode === "configured" ? this.configPath : undefined,
         theme: this.theme,
-        plugins: this.plugins,
+        plugins: plugins.map((plugin) => scopePluginToBuild(plugin, signal)),
         hooks: this.hooks,
         state: this.buildState,
         pages: project.pages,
@@ -227,7 +215,8 @@ export class Steno {
         environment: loadEnvironmentFiles(Deno.cwd(), dev ? "development" : "production"),
       });
     } finally {
-      disposeIsolatedPlugins(this.plugins);
+      lifetime.abort();
+      disposeIsolatedPlugins(plugins);
     }
   }
 
@@ -238,11 +227,14 @@ export class Steno {
 
   /** Cancels active isolated-plugin work by terminating its worker processes. */
   public cancel(): void {
+    this.cancellation.abort(new Error("Build cancelled."));
+    this.cancellation = new AbortController();
     disposeIsolatedPlugins(this.plugins);
   }
 
   /** Starts the development server with live reload. */
   public async dev(): Promise<void> {
+    await this.initPromise;
     const project = await this.runtimeLoadingPromise;
     const contentDir = project.config.contentDir || "content";
     const outputDir = project.config.output || "dist";
@@ -273,7 +265,9 @@ export class Steno {
 
   /** Builds the site and serves the production output without file watching. */
   public async preview(port?: number): Promise<void> {
+    await this.initPromise;
     const project = await this.runtimeLoadingPromise;
+    disposeIsolatedPlugins(this.plugins);
     const outputDir = project.config.output ?? "dist";
 
     await startPreviewServer(outputDir, port);

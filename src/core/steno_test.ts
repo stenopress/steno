@@ -103,6 +103,31 @@ function initialLoad(steno: Steno): Promise<unknown> {
 }
 
 export function registerStenoTests(): void {
+  Deno.test("Steno: cancellation between isolated hooks only stops the current build", async () => {
+    const f = createFixture();
+    try {
+      f.writeConfig("");
+      Deno.writeTextFileSync(
+        join(f.tempDir, "counting-plugin.ts"),
+        `
+        export default () => ({ name: "isolated", beforeBuild() {}, afterBuild() {} });
+      `,
+      );
+      Deno.writeTextFileSync(f.configPath, "    mode: isolated\n", { append: true });
+      let cancel = true;
+      const steno = new Steno(f.configPath, false, {
+        beforeBuild() {
+          if (cancel) steno.cancel();
+        },
+      });
+      await assertRejects(() => steno.build(), Error, "cancel");
+      cancel = false;
+      await steno.build();
+    } finally {
+      f.cleanup();
+    }
+  });
+
   Deno.test({
     name: "Steno: zero-config failures omit a config file that does not exist",
     permissions: { read: true, write: true },
