@@ -142,21 +142,19 @@ export function createStaticHandler(
     }
 
     const trailingSlash = pathname.endsWith("/");
-    if (trailingSlash) {
-      filePath = join(filePath, "index.html");
-    }
+    if (trailingSlash) filePath = join(filePath, "index.html");
 
     try {
       const stat = await Deno.stat(filePath);
-      if (stat.isDirectory) {
-        filePath = join(filePath, "index.html");
-      }
-
-      const contents = await Deno.readFile(filePath);
+      if (stat.isDirectory) filePath = join(filePath, "index.html");
       if ((trailingSlash || stat.isDirectory) && !url.pathname.endsWith("/")) {
+        const index = stat.isDirectory ? await Deno.stat(filePath) : stat;
+        if (!index.isFile) return notFound();
         url.pathname += "/";
         return Response.redirect(url, 302);
       }
+
+      const contents = await Deno.readFile(filePath);
       const contentType = getContentType(filePath);
 
       if (contentType.startsWith("text/html")) {
@@ -170,30 +168,34 @@ export function createStaticHandler(
         headers: { "Content-Type": contentType },
       });
     } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound || error instanceof Deno.errors.NotADirectory)) {
-        throw error;
-      }
-
-      const notFoundPath = join(absoluteOutput, "404.html");
-
-      try {
-        const contents = await Deno.readFile(notFoundPath);
-        return new Response(
-          liveReload ? injectReloadScript(new TextDecoder().decode(contents)) : contents,
-          {
-            status: 404,
-            headers: { "Content-Type": "text/html; charset=utf-8" },
-          },
-        );
-      } catch (notFoundError) {
-        if (!(notFoundError instanceof Deno.errors.NotFound)) {
-          throw notFoundError;
-        }
-
-        return new Response("404 - Not Found", { status: 404 });
-      }
+      if (!isMissingFile(error)) throw error;
+      return notFound();
     }
   };
+
+  async function notFound(): Promise<Response> {
+    try {
+      const contents = await Deno.readFile(join(absoluteOutput, "404.html"));
+      return new Response(
+        liveReload ? injectReloadScript(new TextDecoder().decode(contents)) : contents,
+        {
+          status: 404,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        },
+      );
+    } catch (error) {
+      if (!isMissingFile(error)) throw error;
+      return new Response("404 - Not Found", { status: 404 });
+    }
+  }
+}
+
+function isMissingFile(error: unknown): boolean {
+  return (
+    error instanceof Deno.errors.NotFound ||
+    error instanceof Deno.errors.NotADirectory ||
+    (error instanceof Error && "code" in error && error.code === "ENAMETOOLONG")
+  );
 }
 
 function getContentType(filePath: string): string {

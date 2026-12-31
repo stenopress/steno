@@ -121,13 +121,15 @@ export function registerServerTests(): void {
           await reader.cancel();
         }
 
-        await t.step("custom 404 reconnects to the same stream", async () => {
-          const missing = await handler(new Request("http://localhost:5735/missing"));
-          assertEquals(missing.status, 404);
-          assertEquals(missing.headers.get("Content-Type"), "text/html; charset=utf-8");
-          const html = await missing.text();
-          assertStringIncludes(html, "Custom missing page");
-          assertStringIncludes(html, `new EventSource("${endpoint}")`);
+        await t.step("custom 404 uses the same reload stream", async () => {
+          for (const name of ["missing", "x".repeat(300)]) {
+            const missing = await handler(new Request(`http://localhost:5735/${name}`));
+            assertEquals(missing.status, 404);
+            assertEquals(missing.headers.get("Content-Type"), "text/html; charset=utf-8");
+            const html = await missing.text();
+            assertStringIncludes(html, "Custom missing page");
+            assertStringIncludes(html, `new EventSource("${endpoint}")`);
+          }
         });
 
         await t.step("/reload serves the site's directory index", async () => {
@@ -501,6 +503,8 @@ export function registerServerTests(): void {
           const response = await handler(new Request("http://localhost/docs?ref=a%2Fb&ref=c"));
           assertEquals(response.status, 302);
           assertEquals(response.headers.get("Location"), "http://localhost/docs/?ref=a%2Fb&ref=c");
+          const doubled = await handler(new Request("http://localhost//docs"));
+          assertEquals(doubled.headers.get("Location"), "http://localhost//docs/");
           const empty = await handler(new Request("http://localhost/empty"));
           assertEquals(empty.status, 404);
         });
@@ -512,9 +516,11 @@ export function registerServerTests(): void {
         assertEquals(notes.status, 200);
         assertEquals(await notes.text(), "<p>Notes</p>");
 
-        const missing = await handler(new Request("http://localhost/missing"));
-        assertEquals(missing.status, 404);
-        assertEquals(await missing.text(), "<html><body>Custom missing page</body></html>");
+        for (const name of ["missing", "x".repeat(300)]) {
+          const missing = await handler(new Request(`http://localhost/${name}`));
+          assertEquals(missing.status, 404);
+          assertEquals(await missing.text(), "<html><body>Custom missing page</body></html>");
+        }
 
         const reload = await handler(new Request("http://localhost/__steno/reload"));
         assertEquals(reload.status, 404);
