@@ -318,7 +318,12 @@ export async function processWatchEvents(
     const relevantPaths = event.paths.filter(
       (path) =>
         !isTransactionalOutputPath(path, options.outputDir) &&
-        !ignoredPaths.some((ignoredPath) => isPathInsideOrEqual(path, ignoredPath)),
+        !ignoredPaths.some(
+          (ignoredPath) =>
+            isPathInsideOrEqual(path, ignoredPath) ||
+            // The first cache write may also create .steno alongside the watched config.
+            (event.kind === "create" && path === dirname(ignoredPath)),
+        ),
     );
     if (event.paths.length > 0 && relevantPaths.length === 0) {
       continue;

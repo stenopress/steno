@@ -7,7 +7,9 @@ Deno.test("watch: batches changed input paths and excludes output/cache paths", 
   async function* events(): AsyncGenerator<Deno.FsEvent> {
     yield { kind: "modify", paths: ["/content/a.md", "/dist/a.html"] };
     yield { kind: "modify", paths: ["/content/a.md", "/content/b.md"] };
+    yield { kind: "create", paths: ["/content/.steno"] };
     yield { kind: "modify", paths: ["/content/.steno/build-cache.json"] };
+    yield { kind: "modify", paths: ["/content/.steno/config.yml"] };
   }
   const builds: Array<string[] | undefined> = [];
   await processWatchEvents(events(), {
@@ -17,7 +19,7 @@ Deno.test("watch: batches changed input paths and excludes output/cache paths", 
       builds.push(paths);
     },
   });
-  assertEquals(builds, [["/content/a.md", "/content/b.md"]]);
+  assertEquals(builds, [["/content/a.md", "/content/b.md", "/content/.steno/config.yml"]]);
 });
 
 Deno.test("watch: events without paths request a complete parser cache refresh", async () => {
