@@ -17,6 +17,19 @@ export function registerEnvironmentTests(): void {
     );
   });
 
+  Deno.test("environment: decodes escaped backslashes once", () => {
+    assertEquals(parseEnvironmentFile(String.raw`P="C:\\new"`), { P: String.raw`C:\new` });
+  });
+
+  Deno.test("environment: stops quoted values before comments", () => {
+    assertEquals(parseEnvironmentFile(`Q="a" # say "hi"\nC='it' # don't\nH="a # b"\nS='c # d'`), {
+      Q: "a",
+      C: "it",
+      H: "a # b",
+      S: "c # d",
+    });
+  });
+
   Deno.test("environment: rejects invalid dotenv syntax with a line", () => {
     assertThrows(
       () => parseEnvironmentFile("NOT AN ENTRY", "/site/.env"),

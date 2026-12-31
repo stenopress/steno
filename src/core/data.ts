@@ -37,11 +37,21 @@ async function scanDataDir(
   const entries: Deno.DirEntry[] = [];
   try {
     for await (const entry of Deno.readDir(currentDir)) entries.push(entry);
-  } catch {
+  } catch (err) {
+    if (err instanceof Deno.errors.NotFound && currentDir === dataDir) return;
+    diagnostics.add({
+      code: "data-dir-invalid",
+      severity: "error",
+      message: `Failed to read data directory: ${errorMessage(err)}`,
+      file: currentDir,
+    });
     return;
   }
   entries.sort((left, right) => left.name.localeCompare(right.name));
 
+  const directories = new Set(
+    entries.filter((entry) => entry.isDirectory).map((entry) => entry.name),
+  );
   for (const entry of entries) {
     const fullPath = join(currentDir, entry.name);
 
@@ -55,6 +65,16 @@ async function scanDataDir(
     const supported = [".json", ".yaml", ".yml", ".toml"];
     if (!supported.some((ext) => entry.name.endsWith(ext))) continue;
 
+    const name = entry.name.replace(/\.(json|yaml|yml|toml)$/, "");
+    if (directories.has(name)) {
+      diagnostics.add({
+        code: "data-file-invalid",
+        severity: "error",
+        message: `Data path conflicts with ${join(currentDir, name)}`,
+        file: fullPath,
+      });
+      continue;
+    }
     let content: string;
     try {
       content = await Deno.readTextFile(fullPath);
