@@ -1,5 +1,6 @@
 name: "docs-minimal"
 version: "0.15.0"
+functions: "./functions.ts"
 defaultConfig:
   accent: "#7760a9"
   accentHover: "#5f488f"

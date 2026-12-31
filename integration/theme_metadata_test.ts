@@ -1,9 +1,10 @@
-import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import { assertEquals, assertMatch, assertStringIncludes, assertThrows } from "@std/assert";
 import { resolve } from "@std/path";
 import { Theme } from "../src/theme/theme.ts";
 import { parseFrontmatter } from "../src/utils/frontmatter.ts";
 import { scaffoldTheme } from "../packages/init/src/scaffold_theme.ts";
 import minimal from "../packages/theme-minimal/mod.ts";
+import docsMinimal from "../packages/theme-docs-minimal/mod.ts";
 
 Deno.test("theme layouts render escaped descriptions", async () => {
   const dir = await Deno.makeTempDir();
@@ -79,3 +80,56 @@ Deno.test("minimal validation agrees across load paths", async () => {
     assertEquals(theme.resolveConfig({ accent: "rebeccapurple" }).accent, "rebeccapurple");
   }
 });
+
+for (const bundled of [minimal, docsMinimal]) {
+  const { name } = bundled;
+  Deno.test(`${name} renders links and labels in nested navigation`, async () => {
+    const context = {
+      site: {
+        title: "My Product",
+        description: "",
+        author: "",
+        navigation: [
+          { title: "About", url: "/about/" },
+          {
+            title: "Guides & examples",
+            children: [
+              {
+                title: "Reference",
+                url: "/reference/",
+                children: [
+                  {
+                    title: "Advanced",
+                    children: [{ title: "Settings", url: "/reference/advanced/settings/?a=1&b=2" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      theme: { name, version: "1" },
+    };
+    for (const theme of [
+      new Theme(bundled),
+      await Theme.loadFromDirectory(resolve(`packages/theme-${name}`)),
+    ]) {
+      const html = await theme.renderLayout("layout", "", context);
+      const nav = html.slice(html.indexOf("<nav "), html.indexOf("</nav>"));
+      assertMatch(nav, /<a [^>]*href="?\/about\/"?[^>]*>About<\/a>/);
+      assertMatch(nav, /<span[^>]*>Guides &amp; examples<\/span>\s*<ul/);
+      assertMatch(nav, /<a [^>]*href="?\/reference\/"?[^>]*>Reference<\/a>\s*<ul/);
+      assertMatch(nav, /<span[^>]*>Advanced<\/span>\s*<ul/);
+      assertMatch(
+        nav,
+        /<a [^>]*href="\/reference\/advanced\/settings\/\?a=1&amp;b=2"[^>]*>Settings<\/a>/,
+      );
+      if (name === "docs-minimal") {
+        assertMatch(
+          html,
+          /<a class="sidebar-brand" href="\/"(?: aria-label="My Product")?>\s*<span>My Product<\/span>/,
+        );
+      }
+    }
+  });
+}

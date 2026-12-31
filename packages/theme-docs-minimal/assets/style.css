@@ -1,8 +1,8 @@
 :root {
   color-scheme: light dark;
-  --accent: #7760a9;
-  --accent-hover: #5f488f;
-  --accent-fg: #ffffff;
+  --accent: var(--accent-light, #7760a9);
+  --accent-hover: var(--accent-light-hover, #5f488f);
+  --accent-fg: var(--accent-light-fg, #ffffff);
   --paper: #f3f1eb;
   --surface: #ebe8e1;
   --ink: #201f1c;
@@ -336,6 +336,10 @@ th,
 td {
   padding: 0.75rem;
   border-bottom: 1px solid var(--line);
+}
+
+th:where(:not([align])),
+td:where(:not([align])) {
   text-align: left;
 }
 
