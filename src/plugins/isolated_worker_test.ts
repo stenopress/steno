@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { errorResponse, handleRequest } from "./isolated_worker.ts";
 import { ISOLATED_PLUGIN_PROTOCOL_VERSION } from "./isolated_protocol.ts";
 
@@ -7,7 +7,8 @@ const VALID_PLUGIN_URL =
   encodeURIComponent(
     `export default (options) => ({
       name: "test-plugin",
-      afterBuild: () => options,
+      options,
+      afterBuild() { return this.options; },
     });`,
   );
 
@@ -124,7 +125,7 @@ Deno.test({
 });
 
 Deno.test({
-  name: "isolated_worker: hook dispatch runs the initialized plugin's hook",
+  name: "isolated_worker: hook dispatch binds the initialized plugin as the receiver",
   fn: async () => {
     await handleRequest({
       id: 1,
@@ -142,6 +143,59 @@ Deno.test({
     assertEquals(response.ok, true);
     assertEquals(response.result, { flag: true });
   },
+});
+
+Deno.test("isolated_worker: console inspection writes only to stderr", async () => {
+  const pkg =
+    "data:application/javascript," +
+    encodeURIComponent(`
+    export default () => ({
+      name: "inspection",
+      transformHtml(html) {
+        console.log("plain log");
+        console.dir({ inspection: "dir output" });
+        console.dirxml({ inspection: "dirxml output" });
+        console.table([{ inspection: "table output" }]);
+        return html + "!";
+      },
+    });`);
+  await using worker = new Deno.Command(Deno.execPath(), {
+    args: [
+      "run",
+      "--no-config",
+      "--no-lock",
+      "--no-prompt",
+      import.meta.resolve("@steno/core/isolated-worker"),
+    ],
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+  }).spawn();
+  const version = ISOLATED_PLUGIN_PROTOCOL_VERSION;
+  const requests = [
+    { id: 1, version, type: "init", package: pkg },
+    { id: 2, version, type: "hook", hook: "transformHtml", payload: "html" },
+  ];
+  const stdin = worker.stdin.getWriter();
+  await stdin.write(
+    new TextEncoder().encode(requests.map((request) => JSON.stringify(request) + "\n").join("")),
+  );
+  await stdin.close();
+  const { code, stdout, stderr } = await worker.output();
+  const decoder = new TextDecoder();
+  assertEquals(code, 0);
+  const lines = decoder.decode(stdout).trimEnd().split("\n");
+  assertEquals(
+    lines.map((line) => JSON.parse(line)),
+    [
+      { id: 1, version, ok: true, plugin: { name: "inspection", hooks: ["transformHtml"] } },
+      { id: 2, version, ok: true, result: "html!" },
+    ],
+  );
+  const logs = decoder.decode(stderr);
+  for (const message of ["plain log", "dir output", "dirxml output", "table output"]) {
+    assertStringIncludes(logs, message);
+  }
 });
 
 Deno.test({

@@ -1,5 +1,6 @@
 import { assertEquals, assertNotEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { join, toFileUrl } from "@std/path";
+import { marked } from "marked";
 import { Steno } from "../core/steno.ts";
 import { loadPlugins } from "../core/config.ts";
 import {
@@ -11,7 +12,7 @@ import {
 function writePlugin(directory: string, name: string, source: string): string {
   const path = join(directory, name);
   Deno.writeTextFileSync(path, source);
-  return `file://${path}`;
+  return toFileUrl(path).href;
 }
 
 function isolatedSite(pkg: string, directory: string): Steno {
@@ -62,6 +63,71 @@ async function assertWorkersExit(run: (pkg: string, directory: string) => Promis
 }
 
 export function registerIsolatedPluginTests(): void {
+  Deno.test("isolated plugins: grant exact local module paths", async (t) => {
+    const directory = Deno.makeTempDirSync();
+    try {
+      for (const name of ["plugin.ts", "with space.ts", "with,comma.ts"]) {
+        await t.step(name, async () => {
+          const plugin = await loadIsolatedPlugin({
+            package: writePlugin(
+              directory,
+              name,
+              `export default () => ({
+                name: "local",
+                transformHtml() {
+                  const path = new URL("./other.ts", import.meta.url);
+                  return String(Deno.permissions.querySync({ name: "read", path }).state === "granted");
+                },
+              });`,
+            ),
+            mode: "isolated",
+          });
+          try {
+            assertEquals(await plugin.transformHtml!(""), "false");
+          } finally {
+            disposeIsolatedPlugins([plugin]);
+          }
+        });
+      }
+    } finally {
+      Deno.removeSync(directory, { recursive: true });
+    }
+  });
+
+  Deno.test("isolated plugins: report serialization errors for circular results", async () => {
+    const directory = Deno.makeTempDirSync();
+    try {
+      const plugin = await loadIsolatedPlugin({
+        package: writePlugin(
+          directory,
+          "ast.ts",
+          `export default () => ({
+            name: "ast",
+            transformAst(tokens) {
+              if (tokens.length > 1) tokens.push(tokens);
+              return tokens;
+            },
+          });`,
+        ),
+        mode: "isolated",
+      });
+      try {
+        const heading = marked.lexer("# Title");
+        assertEquals(Array.from(await plugin.transformAst!(heading)), Array.from(heading));
+        const tokens = marked.lexer("# Title\n\nParagraph");
+        await assertRejects(
+          async () => await plugin.transformAst!(tokens),
+          Error,
+          "Could not serialize isolated plugin hook result: Converting circular structure to JSON",
+        );
+      } finally {
+        disposeIsolatedPlugins([plugin]);
+      }
+    } finally {
+      Deno.removeSync(directory, { recursive: true });
+    }
+  });
+
   Deno.test("isolated plugins: queued hooks each receive their full timeout", async () => {
     const directory = Deno.makeTempDirSync();
     const plugin = await loadIsolatedPlugin({

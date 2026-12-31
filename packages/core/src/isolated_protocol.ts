@@ -1,9 +1,9 @@
+import type { PLUGIN_HOOKS } from "./plugin_hooks.ts";
 import { utf8ByteLength } from "./text.ts";
 
 export const ISOLATED_PLUGIN_PROTOCOL_VERSION = 1;
 
-export type IsolatedPluginHook =
-  "beforeBuild" | "transformAst" | "transformHtml" | "afterPage" | "afterBuild";
+export type IsolatedPluginHook = (typeof PLUGIN_HOOKS)[number];
 
 export interface IsolatedPluginRequest {
   id: number;
