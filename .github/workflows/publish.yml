@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   preflight:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - name: Validate immutable release refs
         shell: bash
@@ -62,19 +62,19 @@ jobs:
 
   release-graph:
     needs: preflight
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     defaults:
       run:
         working-directory: steno
     steps:
       - name: Checkout Steno
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
         with:
           ref: ${{ inputs.steno_sha }}
           path: steno
 
       - name: Checkout Tau workspace dependency
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
         with:
           repository: stenopress/tau
           ref: ${{ inputs.tau_sha }}
@@ -97,10 +97,10 @@ jobs:
 
   registry:
     needs: quality
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - name: Checkout Steno registry policy
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
         with:
           ref: ${{ inputs.steno_sha }}
           path: steno
@@ -116,7 +116,7 @@ jobs:
   publish:
     needs: registry
     if: inputs.publish
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     defaults:
       run:
         working-directory: steno
@@ -125,13 +125,13 @@ jobs:
       id-token: write
     steps:
       - name: Checkout Steno
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
         with:
           ref: ${{ inputs.steno_sha }}
           path: steno
 
       - name: Checkout Tau workspace dependency
-        uses: actions/checkout@v4
+        uses: useblacksmith/checkout@v1
         with:
           repository: stenopress/tau
           ref: ${{ inputs.tau_sha }}

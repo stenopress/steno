@@ -26,12 +26,12 @@ on:
 
 jobs:
   registry:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           path: steno
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           repository: stenopress/tau
           ref: ${{ vars.TAU_REF || '0.9.0' }}
