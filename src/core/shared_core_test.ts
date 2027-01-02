@@ -1,4 +1,4 @@
-import { assertEquals, assertStrictEquals } from "@std/assert";
+import { assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
 import { join } from "@std/path";
 import { createPageContext, renderMarkdown, renderPage, Theme as CoreTheme } from "@steno/core";
 import { filters as coreFilters, render as coreRender } from "@steno/core/template";
@@ -11,6 +11,32 @@ Deno.test("extraction: legacy exports retain registry, renderer, and error ident
   assertStrictEquals(filters, coreFilters);
   assertStrictEquals(render, coreRender);
   assertStrictEquals(TauError, CoreTauError);
+});
+
+Deno.test("render keeps component bindings local and counts forwarded bytes once", async () => {
+  const output = await render({
+    template:
+      "{#each xs as html}{html}{title}{/each}<Card>{#let html = title}{html}</Card><Card>{#let html = title}{html}</Card>",
+    context: { xs: ["A"], title: "é" },
+    components: { Card: "{@children}" },
+    limits: { maxOutputBytes: 7 },
+  });
+  assertEquals(output, "Aééé");
+});
+
+Deno.test("render reports syntax errors at the failing component", async () => {
+  const error = await assertRejects(
+    () =>
+      render({
+        template: "<Card />",
+        context: {},
+        filePath: "layout.tau",
+        components: { Card: "{#if title}" },
+      }),
+    TauError,
+  );
+  assertEquals(error.filePath, "<Card>");
+  assertEquals(error.code, "TAU_PARSE_UNCLOSED_BLOCK");
 });
 
 Deno.test(

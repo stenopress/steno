@@ -59,8 +59,8 @@ deno task bench:check
 For performance-sensitive changes, compare repeated before/after benchmarks on
 the same machine and Deno version; passing absolute budgets alone does not prove parity.
 
-CI checks out Tau using the full commit SHA in the repository variable `TAU_REF`.
-Keep that pin aligned with the intended dependency version. Core comes from the
+Keep the full Tau commit SHA in the CI, real-sites, and registry workflows aligned
+with the version in both Deno manifests. Core comes from the
 same Steno checkout and needs no separate repository pin.
 
 Update package versions, dependency specifiers, and the workspace lockfile together.

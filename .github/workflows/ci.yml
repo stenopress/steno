@@ -37,7 +37,7 @@ jobs:
         uses: useblacksmith/checkout@v1
         with:
           repository: stenopress/tau
-          ref: ${{ inputs.tau_sha || vars.TAU_REF || '0.9.0' }}
+          ref: ${{ inputs.tau_sha || '99125b1616d30cebbf403dae958ac485726d7185' }}
           path: tau
 
       - &setup-deno
