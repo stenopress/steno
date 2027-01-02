@@ -241,25 +241,9 @@ function toPluginEntry(input: unknown): PluginEntry | null {
   };
 }
 
-function clonePluginOptions(options: Record<string, unknown>): Record<string, unknown> {
-  const cloned = structuredClone(options);
-  return Object.freeze(cloned);
-}
-
 function isPinnedRegistryPlugin(packageName: string): boolean {
-  if (packageName.startsWith("jsr:")) {
-    return /^jsr:(?:@[^/]+\/[^@]+|[^@]+)@[^/]+/.test(packageName);
-  }
-  if (packageName.startsWith("npm:")) {
-    return /^npm:(?:@[^/]+\/[^@]+|[^@]+)@[^/]+/.test(packageName);
-  }
-  return true;
-}
-
-function encodeBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
+  if (!packageName.startsWith("jsr:") && !packageName.startsWith("npm:")) return true;
+  return /^(?:jsr|npm):(?:@[^/]+\/[^@]+|[^@]+)@[^/]+/.test(packageName);
 }
 
 async function verifyPluginIntegrity(entry: PluginEntry): Promise<void> {
@@ -286,7 +270,9 @@ async function verifyPluginIntegrity(entry: PluginEntry): Promise<void> {
   }
 
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", source.slice().buffer));
-  const actual = `sha256-${encodeBase64(digest)}`;
+  let binary = "";
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  const actual = `sha256-${btoa(binary)}`;
   if (actual !== entry.integrity) {
     throw new Error(
       `Plugin integrity mismatch: expected "${entry.integrity}", received "${actual}".`,
@@ -381,7 +367,7 @@ export async function loadPlugins(
         continue;
       }
 
-      const plugin = await (factory as PluginFactory)(clonePluginOptions(options));
+      const plugin = await (factory as PluginFactory)(Object.freeze(structuredClone(options)));
       if (!isStenoPlugin(plugin)) {
         diagnostics.add({
           code: "plugin-load-failed",
@@ -421,12 +407,7 @@ export async function loadPlugins(
 }
 
 /** Reads, parses, and validates a Steno site configuration file.
- *
- * Type mismatches against `SiteConfig`'s documented shape are fatal
- * unconditionally (dev included) via {@link validateSiteConfig} - a config
- * that doesn't parse into its documented shape isn't something worth
- * building from, even provisionally. Unrecognized top-level keys are
- * reported as warnings, same as before.
+ * Invalid types are fatal, including in dev; unrecognized top-level keys are warnings.
  */
 export function loadConfig(configPath: string): SiteConfig {
   let fileContents: string;

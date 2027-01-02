@@ -23,12 +23,10 @@ import { loadTheme, resolveThemeWatchDir } from "./steno_theme.ts";
 export class Steno {
   private config!: SiteConfig;
   private theme?: Theme;
-  private readonly autoBuildOnInit: boolean;
   private cancellation = new AbortController();
   private plugins: StenoPlugin[] = [];
   private sitePlugins: StenoPlugin[] = [];
   private sitePluginsSignature: string | null = null;
-  private readonly configPath: string;
   private readonly runtimeLoadingPromise: Promise<ResolvedProject>;
   private readonly buildState: BuildState = {
     signature: null,
@@ -47,13 +45,11 @@ export class Steno {
    *   template context.
    */
   constructor(
-    configPath: string = "content/.steno/config.yml",
-    autoBuildOnInit = true,
+    private readonly configPath: string = "content/.steno/config.yml",
+    private readonly autoBuildOnInit = true,
     private hooks: StenoHooks = {},
     private verbose = false,
   ) {
-    this.configPath = configPath;
-    this.autoBuildOnInit = autoBuildOnInit;
     this.runtimeLoadingPromise = this.loadRuntime();
     this.initPromise = this.init();
   }
@@ -84,10 +80,7 @@ export class Steno {
 
     const configuredPlugins = project.config.plugins ?? [];
     const hasIsolatedPlugin = configuredPlugins.some(
-      (entry) =>
-        typeof entry === "object" &&
-        entry !== null &&
-        (entry as { mode?: string }).mode === "isolated",
+      (entry) => typeof entry === "object" && entry !== null && entry.mode === "isolated",
     );
     const sourcePolicy = resolvePluginSourcePolicy(project.config);
     const sourceRevisions = await getPluginSourceRevisions(project.config);

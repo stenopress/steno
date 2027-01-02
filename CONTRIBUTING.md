@@ -158,8 +158,8 @@ guidelines:
 1. **Domain Ownership:** Place new logic in the smallest, most specific module that owns the
    responsibility.
 2. **Test Coverage:** Add a focused test alongside the exact module or code path you modified.
-   Changes to the isolated plugin protocol (`src/plugins/isolated_protocol.ts`,
-   `isolated_worker.ts`) need coverage on both sides of the stdin/stdout boundary. Changes to the
+   Changes to the isolated plugin protocol (`packages/core/src/isolated_protocol.ts`,
+   `packages/core/src/isolated_worker.ts`) need coverage on both sides of the stdin/stdout boundary. Changes to the
    Tau parser or compiler should add or update a fixture in the [Tau fixture suite](https://github.com/stenopress/tau/tree/0.9.0/src/fixtures/tau).
 3. **Strict Boundaries:** Prefer exporting contracts as explicit `type` definitions and keep runtime
    imports strictly one-way to prevent circular dependency issues.

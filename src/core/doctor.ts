@@ -81,8 +81,8 @@ export async function runDoctor(configPath: string): Promise<boolean> {
   let hasErrors = false;
 
   const denoVersion = Deno.version.deno;
-  const [major, minor] = denoVersion.split(".").map(Number);
-  if (major > 2 || (major === 2 && minor >= 0)) {
+  const [major] = denoVersion.split(".").map(Number);
+  if (major >= 2) {
     ok(`Deno ${denoVersion}`);
   } else {
     warn(`Deno ${denoVersion} - v2.0.0 or later recommended`);

@@ -92,7 +92,7 @@ Before you open a pull request, run through this list:
 1. **Domain ownership.** Put new logic in the smallest, most specific module that actually owns it -
    don't scatter it across layers that only touch it in passing.
 2. **Test coverage.** Add a focused test alongside whichever module or code path you changed.
-   Touching the isolated plugin protocol (`src/plugins/isolated_protocol.ts`, `isolated_worker.ts`)
+   Touching the isolated plugin protocol (`packages/core/src/isolated_protocol.ts`, `packages/core/src/isolated_worker.ts`)
    needs coverage on both sides of the stdin/stdout boundary. Touching the Tau parser or compiler
    should add or update a fixture in the [Tau fixture suite](https://github.com/stenopress/tau/tree/0.9.0/src/fixtures/tau).
 3. **Strict boundaries.** Export contracts as explicit `type` definitions where you can, and keep

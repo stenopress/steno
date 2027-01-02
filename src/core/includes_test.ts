@@ -116,13 +116,19 @@ Deno.test("includes: multiple includes in same file", async () => {
     "b.md": `Part B`,
   });
 
+  const dependencies: Array<[string, string]> = [];
   const result = await processIncludes(
-    `{@include "a.md"}\n{@include "b.md"}`,
+    `before {@include "a.md"} between {@include "b.md"} after`,
     join(dir, "index.md"),
     dir,
+    undefined,
+    (path, source) => dependencies.push([path, source]),
   );
 
-  assertStringIncludes(result, "Part A");
-  assertStringIncludes(result, "Part B");
+  assertEquals(result, "before Part A between Part B after");
+  assertEquals(dependencies, [
+    [join(dir, "a.md"), "Part A"],
+    [join(dir, "b.md"), "Part B"],
+  ]);
   Deno.removeSync(dir, { recursive: true });
 });
