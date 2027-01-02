@@ -433,14 +433,17 @@ if (registryConsumer) {
     },
   });
 
-  for (const theme of themePackageNames) {
+  const themePins = themePackageNames.map(
+    (theme) => `jsr:@steno/${theme}@${registryConsumer.themes[theme]}`,
+  );
+  // Also exercise the range recommended in the minimal theme README.
+  themePins.push(`jsr:@steno/theme-minimal@^${registryConsumer.themes["theme-minimal"]}`);
+  for (const theme of themePins) {
     Deno.test({
       name: `registry consumer: published ${theme} builds from a fresh cache`,
       permissions: { env: true, read: true, run: true, write: true },
       fn: async () => {
-        const site = await createFixture({
-          theme: `jsr:@steno/${theme}@${registryConsumer.themes[theme]}`,
-        });
+        const site = await createFixture({ theme });
         try {
           await runRegistryCli(registryConsumer, site, [
             "build",

@@ -60,7 +60,7 @@ for (const theme of ["minimal", "docs-minimal", "marketing-minimal"] as const) {
     const dir = await scaffold({ theme });
     try {
       const config = readFile(dir, "content", ".steno", "config.yml");
-      assertStringIncludes(config, `theme: "jsr:@steno/theme-${theme}@^0.15.0"`);
+      assertStringIncludes(config, `theme: "jsr:@steno/theme-${theme}@^0.16.0"`);
     } finally {
       await Deno.remove(dir, { recursive: true });
     }
@@ -103,7 +103,7 @@ Deno.test("onboarding: preserves deno.jsonc and gives runnable commands", async 
     await scaffold({}, dir);
     assertEquals(readFile(dir, "deno.jsonc"), original);
     assertEquals(fileExists(dir, "deno.json"), false);
-    assertMatch(messages.join("\n"), /"jsr:@steno\/steno@\^0\.15\.0" build --config/);
+    assertMatch(messages.join("\n"), /"jsr:@steno\/steno@\^0\.16\.0" build --config/);
     assertEquals(messages.join("\n").includes("deno task build"), false);
   } finally {
     console.log = log;
@@ -156,7 +156,7 @@ Deno.test("onboarding: writes top-level project, theme, and short URL configurat
   assertMatch(config, /output: "public"/);
   assertMatch(config, /shortUrls: false/);
   assertMatch(config, /devPort: 6100/);
-  assertMatch(config, /theme: "jsr:@steno\/theme-minimal@\^0\.15\.0"/);
+  assertMatch(config, /theme: "jsr:@steno\/theme-minimal@\^0\.16\.0"/);
   assertMatch(config, /themeConfig:\n\s{2}author: "Tester"/);
   assertEquals(config.includes("custom:"), false);
   assertEquals(fileExists(dir, "src", "index.md"), true);
@@ -185,7 +185,7 @@ Deno.test(
     });
 
     const config = readFile(dir, "content", ".steno", "config.yml");
-    assertMatch(config, /theme: "jsr:@steno\/theme-minimal@\^0\.15\.0"/);
+    assertMatch(config, /theme: "jsr:@steno\/theme-minimal@\^0\.16\.0"/);
 
     await Deno.remove(dir, { recursive: true });
   },
@@ -207,7 +207,7 @@ Deno.test("onboarding: deno.json scaffold has build/dev tasks", async () => {
   const denoJson = JSON.parse(readFile(dir, "deno.json"));
   assertEquals(typeof denoJson.tasks.build, "string");
   assertEquals(typeof denoJson.tasks.dev, "string");
-  assertEquals(denoJson.imports["@steno/steno"], "jsr:@steno/steno@^0.15.0");
+  assertEquals(denoJson.imports["@steno/steno"], "jsr:@steno/steno@^0.16.0");
   assertMatch(denoJson.tasks.build, /--allow-read=\./);
   assertMatch(denoJson.tasks.build, /--allow-write=\./);
   assertMatch(denoJson.tasks.build, /--allow-net=jsr\.io/);

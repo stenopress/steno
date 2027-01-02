@@ -1,6 +1,6 @@
 {
   "name": "@steno/steno",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "An ultra-lightweight, sub-millisecond static site generator powered by Deno.",
   "exports": "./mod.ts",
   "license": "MIT",
@@ -58,7 +58,7 @@
     "exclude": ["jsr:@steno/core", "jsr:@steno/tau"]
   },
   "imports": {
-    "@steno/core": "jsr:@steno/core@0.2.0",
+    "@steno/core": "jsr:@steno/core@0.3.0",
     "@steno/tau": "jsr:@steno/tau@0.9.1",
     "@std/assert": "jsr:@std/assert@1.0.19",
     "@std/html": "jsr:@std/html@1.0.7",

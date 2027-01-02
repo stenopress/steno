@@ -27,7 +27,7 @@ const configSchema = Object.fromEntries(
 /** Documentation-focused official Steno theme. */
 const theme: StenoTheme = {
   name: "docs-minimal",
-  version: "0.15.0",
+  version: "0.16.0",
   layouts: { layout },
   functions,
   assets: {

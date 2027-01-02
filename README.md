@@ -72,7 +72,7 @@ title: "My Steno Site"
 description: "A site built with Steno"
 author: "Your Name"
 output: "dist"
-theme: "jsr:@steno/theme-minimal"
+theme: "jsr:@steno/theme-minimal@^0.16.0"
 ```
 
 Add content in `content/index.md`:

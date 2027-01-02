@@ -1,5 +1,5 @@
 name: "marketing-minimal"
-version: "0.15.0"
+version: "0.16.0"
 defaultConfig:
   accent: "#7760a9"
   accentHover: "#5f488f"

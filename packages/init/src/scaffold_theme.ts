@@ -68,7 +68,7 @@ export function scaffoldTheme(name: string, options: ThemeScaffoldOptions = {}):
     ".": "./mod.ts"
   },
   "imports": {
-    "@steno/steno": "jsr:@steno/steno@^0.15.0"
+    "@steno/steno": "jsr:@steno/steno@^0.16.0"
   }
 }
 `,
