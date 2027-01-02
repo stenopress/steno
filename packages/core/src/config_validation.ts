@@ -340,7 +340,6 @@ export function validateSiteConfig(
     invalid(diagnostics, configPath, "head", "an array");
   }
 
-  // unknown key detection
   const unknownKeys = Object.keys(raw).filter((k) => !KNOWN_CONFIG_KEYS.has(k));
   if (unknownKeys.length) {
     diagnostics.add({

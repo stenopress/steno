@@ -229,7 +229,7 @@ export interface SiteConfig {
   pluginSourcePolicy?: PluginSourcePolicy;
   /** Free-form, project-specific configuration not covered by other fields. */
   custom?: {
-    /** Stylesheets injected by the fallback theme. */
+    /** Stylesheet paths available to themes. */
     stylesheets?: string[];
     /** @deprecated Use top-level `shortUrls` instead. */
     shortUrls?: boolean;

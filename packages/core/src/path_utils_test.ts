@@ -1,7 +1,12 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import type { MarkdownPage } from "./collections.ts";
-import { inferPageTitle, resolvePageOutputPath, resolvePageRoute } from "./path_utils.ts";
+import {
+  commonAncestorDir,
+  inferPageTitle,
+  resolvePageOutputPath,
+  resolvePageRoute,
+} from "./path_utils.ts";
 
 function page(relPath: string, frontmatter: Record<string, unknown> = {}): MarkdownPage {
   return {
@@ -120,6 +125,24 @@ export function registerPathUtilsTests(): void {
       ),
       { url: "/new/", outputPath: "new/index.html" },
     );
+  });
+
+  Deno.test(
+    "routes: invalid namespaces and nullish overrides fall back to the top-level permalink",
+    () => {
+      for (const steno of [null, false, [], { permalink: null }, {}]) {
+        assertEquals(resolvePageRoute(page("company.md", { permalink: "/old/", steno }), true), {
+          url: "/old/",
+          outputPath: "old/index.html",
+        });
+      }
+    },
+  );
+
+  Deno.test("common ancestor: handles empty, single and multiple paths", () => {
+    assertEquals(commonAncestorDir([]), ".");
+    assertEquals(commonAncestorDir(["content/a.md"]), "content");
+    assertEquals(commonAncestorDir(["content/a.md", "content/posts/b.md"]), "content");
   });
 
   Deno.test("routes: output paths stay beneath the configured directory", () => {
