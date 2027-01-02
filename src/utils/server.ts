@@ -105,11 +105,6 @@ export async function findAvailablePort(
   throw new Error(`No available port found in range ${startPort}-${maxPort}.`);
 }
 
-/** Internal state for connected reload clients. */
-interface DevServerState {
-  clients: Set<ReadableStreamDefaultController<Uint8Array>>;
-}
-
 /** Injects the live-reload script before the closing body tag. */
 export function injectReloadScript(html: string): string {
   return html.replace(/<\/body>/, `${reloadScript}</body>`);
@@ -209,20 +204,20 @@ export function createDevServerHandler(outputDir: string): {
   broadcastReload: () => void;
   setOutputDir: (dir: string) => void;
 } {
-  const state: DevServerState = { clients: new Set() };
+  const clients = new Set<ReadableStreamDefaultController<Uint8Array>>();
   let staticHandler = createStaticHandler(outputDir, true);
   const setOutputDir = (dir: string) => {
     staticHandler = createStaticHandler(dir, true);
   };
 
   const broadcastReload = () => {
-    for (const client of state.clients) {
+    for (const client of clients) {
       try {
         client.enqueue(textEncoder.encode("data: reload\n\n"));
       } catch {
         // Client's socket is already gone - drop it rather than let it
         // linger until the next broadcast rediscovers the same failure.
-        state.clients.delete(client);
+        clients.delete(client);
       }
     }
   };
@@ -238,18 +233,18 @@ export function createDevServerHandler(outputDir: string): {
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         client = controller;
-        state.clients.add(controller);
+        clients.add(controller);
         controller.enqueue(textEncoder.encode("retry: 1000\n\n"));
       },
       cancel() {
-        if (client) state.clients.delete(client);
+        if (client) clients.delete(client);
       },
     });
 
     // info.completed, not req.signal - req.signal also fires on a normal successful response.
     info?.completed.then(() => {
       if (!client) return;
-      state.clients.delete(client);
+      clients.delete(client);
       try {
         client.close();
       } catch {

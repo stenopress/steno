@@ -180,6 +180,52 @@ export function registerServerTests(): void {
     },
   });
 
+  Deno.test(
+    "server: reload clients remain independent across cancellation and disconnect",
+    async () => {
+      const server = createDevServerHandler(".");
+      const other = createDevServerHandler(".");
+      let disconnect!: () => void;
+      const completed = new Promise<void>((resolve) => (disconnect = resolve));
+      const request = () => new Request("http://localhost/__steno/reload");
+      const info = {
+        completed,
+        remoteAddr: { transport: "tcp" as const, hostname: "127.0.0.1", port: 0 },
+      };
+      const [first, second, third, isolated] = await Promise.all([
+        server.handler(request(), info),
+        server.handler(request()),
+        server.handler(request()),
+        other.handler(request()),
+      ]).then((responses) => responses.map((response) => response.body!.getReader()));
+      const decoder = new TextDecoder();
+      try {
+        for (const reader of [first, second, third, isolated]) {
+          assertEquals(decoder.decode((await reader.read()).value), "retry: 1000\n\n");
+        }
+        let isolatedReceived = false;
+        const isolatedMessage = isolated.read().then((result) => {
+          isolatedReceived = true;
+          return result;
+        });
+        server.broadcastReload();
+        for (const reader of [first, second, third]) {
+          assertEquals(decoder.decode((await reader.read()).value), "data: reload\n\n");
+        }
+        await second.cancel();
+        disconnect();
+        assert((await first.read()).done);
+        server.broadcastReload();
+        assertEquals(decoder.decode((await third.read()).value), "data: reload\n\n");
+        assertEquals(isolatedReceived, false);
+        other.broadcastReload();
+        assertEquals(decoder.decode((await isolatedMessage).value), "data: reload\n\n");
+      } finally {
+        await Promise.all([first.cancel(), second.cancel(), third.cancel(), isolated.cancel()]);
+      }
+    },
+  );
+
   Deno.test({
     name: "server: dev advertises its bound listener once",
     permissions: { read: true, write: true, run: true, net: true },
