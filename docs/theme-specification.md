@@ -67,7 +67,7 @@ being loadable directly as `theme: jsr:@steno/theme-minimal`. Import that object
 `mergeTheme` to override or add to it, without repeating everything it already defines:
 
 ```ts
-import { mergeTheme } from "jsr:@steno/steno";
+import { mergeTheme, type StenoTheme } from "jsr:@steno/steno";
 import minimal from "jsr:@steno/theme-minimal";
 
 export default mergeTheme(minimal, {

@@ -142,8 +142,8 @@ template, or the enclosing `{#if}`/`{#each}`/component-children block).
 
 ```tau
 {#each posts as post}
-  {#let excerpt = post.body | truncate(120)}
-  <p>{excerpt}</p>
+  {#let excerpt = post.body}
+  <p>{excerpt | truncate(120)}</p>
 {/each}
 ```
 
