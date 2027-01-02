@@ -121,6 +121,17 @@ export function registerDataTests(): void {
     assertEquals(result.config, { debug: true });
   });
 
+  Deno.test("data: skips parsed null values", async () => {
+    const dir = makeDataDir({ "empty.json": "null", "empty.yaml": "null", "empty.yml": "" });
+    try {
+      const diagnostics = new DiagnosticBag();
+      assertEquals(await loadDataFiles(dir, diagnostics), {});
+      assertEquals(diagnostics.errors, []);
+    } finally {
+      Deno.removeSync(dir, { recursive: true });
+    }
+  });
+
   Deno.test("data: invalid JSON is skipped with warning", async () => {
     const dir = makeDataDir({ "broken.json": `{not valid json` });
     // should not throw

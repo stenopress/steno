@@ -93,12 +93,10 @@ export function parseCliArgs(args: string[]): CliOptions {
     : { command, configPath, port, verbose };
 }
 
-/** Writes the CLI version to stdout. */
 export function printVersion(): void {
   console.log(`steno ${STENO_VERSION}`);
 }
 
-/** Writes the CLI usage summary to stdout. */
 export function printHelp(): void {
   console.log(`
 ${c.bold}steno${c.reset} - static site generator

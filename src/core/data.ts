@@ -17,16 +17,12 @@ function setNestedKey(obj: DataMap, keys: string[], value: unknown): void {
   current[keys[keys.length - 1]] = value;
 }
 
-function parseDataFile(filePath: string, content: string): unknown {
-  if (filePath.endsWith(".json")) {
-    return JSON.parse(content);
-  } else if (filePath.endsWith(".yaml") || filePath.endsWith(".yml")) {
-    return parseYaml(content);
-  } else if (filePath.endsWith(".toml")) {
-    return parseToml(content);
-  }
-  return null;
-}
+const dataParsers: Array<[string, (content: string) => unknown]> = [
+  [".json", JSON.parse],
+  [".yaml", parseYaml],
+  [".yml", parseYaml],
+  [".toml", parseToml],
+];
 
 async function scanDataDir(
   currentDir: string,
@@ -62,10 +58,11 @@ async function scanDataDir(
 
     if (!entry.isFile) continue;
 
-    const supported = [".json", ".yaml", ".yml", ".toml"];
-    if (!supported.some((ext) => entry.name.endsWith(ext))) continue;
+    const parser = dataParsers.find(([ext]) => entry.name.endsWith(ext));
+    if (!parser) continue;
+    const [extension, parse] = parser;
 
-    const name = entry.name.replace(/\.(json|yaml|yml|toml)$/, "");
+    const name = entry.name.slice(0, -extension.length);
     if (directories.has(name)) {
       diagnostics.add({
         code: "data-file-invalid",
@@ -90,7 +87,7 @@ async function scanDataDir(
 
     let parsed: unknown;
     try {
-      parsed = parseDataFile(fullPath, content);
+      parsed = parse(content);
     } catch (err) {
       diagnostics.add({
         code: "data-file-invalid",
@@ -107,10 +104,7 @@ async function scanDataDir(
     // Build nested key path from relative path
     // e.g. _data/blog/authors.json → ["blog", "authors"]
     const rel = relative(dataDir, fullPath);
-    const keys = rel
-      .replace(/\\/g, "/")
-      .replace(/\.(json|yaml|yml|toml)$/, "")
-      .split("/");
+    const keys = rel.slice(0, -extension.length).replace(/\\/g, "/").split("/");
 
     setNestedKey(result, keys, parsed);
   }

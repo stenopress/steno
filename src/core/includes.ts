@@ -63,9 +63,8 @@ export async function processIncludes(
   const pattern = new RegExp(INCLUDE_PATTERN_SOURCE, "g");
   let result = "";
   let lastIndex = 0;
-  let match: RegExpExecArray | null;
 
-  while ((match = pattern.exec(body)) !== null) {
+  for (const match of body.matchAll(pattern)) {
     const [fullMatch, includePath] = match;
     result += body.slice(lastIndex, match.index);
     lastIndex = match.index + fullMatch.length;
