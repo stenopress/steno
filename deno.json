@@ -58,7 +58,7 @@
     "exclude": ["jsr:@steno/core", "jsr:@steno/tau"]
   },
   "imports": {
-    "@steno/core": "jsr:@steno/core@0.2.0",
+    "@steno/core": "jsr:@steno/core@0.3.0",
     "@steno/tau": "jsr:@steno/tau@0.9.1",
     "@std/assert": "jsr:@std/assert@1.0.19",
     "@std/html": "jsr:@std/html@1.0.7",
