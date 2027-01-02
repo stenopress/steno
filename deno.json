@@ -12,6 +12,8 @@
       "docs",
       "test",
       "test.ts",
+      "tools",
+      "src/utils/fixtures",
       "**/*_test.ts",
       "packages",
       "integration",

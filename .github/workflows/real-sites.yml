@@ -25,6 +25,8 @@ jobs:
   cross-platform:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    env:
+      DENO_DIR: ${{ github.workspace }}/.deno-cache
     defaults:
       run:
         working-directory: steno
@@ -66,13 +68,9 @@ jobs:
       - name: Cache Deno dependencies
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/deno
-            ~/.deno
-          key: ${{ runner.os }}-real-sites-deno-${{ hashFiles('steno/deno.lock', 'tau/deno.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-real-sites-deno-
-            ${{ runner.os }}-deno-
+          path: ${{ env.DENO_DIR }}
+          key: ${{ runner.os }}-real-sites-deno-v2-${{ hashFiles('steno/deno.lock', 'tau/deno.lock') }}
+          restore-keys: ${{ runner.os }}-real-sites-deno-v2-
 
       - name: Test representative sites
         run: deno task test:sites

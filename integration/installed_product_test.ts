@@ -222,7 +222,7 @@ async function installedCopy(): Promise<string> {
     // The exact regression this suite exists to catch: verify the
     // manifest still contains every runtime file the CLI needs, and none
     // of the contributor-only/tooling files that shouldn't ship.
-    const relPaths = files.map((file) => relative(repositoryRoot, file));
+    const relPaths = files.map((file) => relative(repositoryRoot, file).replaceAll("\\", "/"));
     for (const required of ["mod.ts", "deno.json", "src/core/steno_cli.ts", "src/theme/theme.ts"]) {
       assert(
         relPaths.includes(required),
@@ -234,9 +234,11 @@ async function installedCopy(): Promise<string> {
       ".devcontainer/devcontainer.json",
       "CONTRIBUTING.md",
       "CODE_OF_CONDUCT.md",
+      "tools",
+      "src/utils/fixtures",
     ]) {
       assert(
-        !relPaths.includes(forbidden),
+        !relPaths.some((path) => path === forbidden || path.startsWith(`${forbidden}/`)),
         `published manifest unexpectedly includes ${forbidden}`,
       );
     }
