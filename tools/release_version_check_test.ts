@@ -58,7 +58,10 @@ async function writeFixture(root: string): Promise<void> {
     "packages/init/src/onboarding.ts",
     `const DEFAULT_STENO_VERSION = "^${stenoVersion}";\nconst DEFAULT_THEME_VERSION = "^${stenoVersion}";\n`,
   );
-  await write("packages/init/src/create.ts", `default: ^${stenoVersion}\n`);
+  await write(
+    "packages/init/src/create.ts",
+    `--theme-version <range> (default: ^${stenoVersion})\n--steno-version <range> (default: ^${stenoVersion})\n`,
+  );
   await write("packages/init/src/scaffold_plugin.ts", `jsr:@steno/steno@^${stenoVersion}\n`);
   await write("packages/init/src/scaffold_theme.ts", `jsr:@steno/steno@^${stenoVersion}\n`);
   await write(
@@ -92,13 +95,26 @@ Deno.test("release version check reports mismatched first-party references", asy
     await writeFixture(root);
     await Deno.writeTextFile(
       join(root, "packages/theme-minimal/README.md"),
-      "theme: jsr:@steno/theme-minimal@^0.12.0\n",
+      "theme: jsr:@steno/theme-minimal@^0.12.0\ntheme: jsr:@steno/theme-minimal@0.11.0\n",
+    );
+    await Deno.writeTextFile(
+      join(root, "packages/init/src/create.ts"),
+      `--theme-version <range> (default: ^0.12.0)\n--steno-version <range> (default: ^${stenoVersion})\n`,
+    );
+    await Deno.writeTextFile(
+      join(root, "packages/init/README.md"),
+      "Each is pinned to \`^0.12.0\`.",
+      { append: true },
     );
 
     const failures = await checkReleaseVersions(root, tauVersion);
-    assertEquals(failures.length, 1);
-    assertStringIncludes(failures[0], "packages/theme-minimal/README.md");
-    assertStringIncludes(failures[0], "0.12.0");
+    assertEquals(failures.length, 4);
+    const report = failures.join("\n");
+    assertStringIncludes(report, "packages/theme-minimal/README.md");
+    assertStringIncludes(report, "@^0.12.0");
+    assertStringIncludes(report, "@0.11.0");
+    assertStringIncludes(report, "--theme-version");
+    assertStringIncludes(report, "packages/init/README.md");
   } finally {
     await Deno.remove(root, { recursive: true });
   }

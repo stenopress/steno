@@ -25,7 +25,8 @@ async function productionFiles(dir: string): Promise<string[]> {
 const modules = [];
 for (const sourceRoot of roots) {
   for (const file of await productionFiles(sourceRoot)) {
-    const lines = (await Deno.readTextFile(file)).split("\n").length;
+    const source = await Deno.readTextFile(file);
+    const lines = source.split("\n").length - (source.endsWith("\n") || !source ? 1 : 0);
     modules.push({ file: relative(root, file), lines });
   }
 }
