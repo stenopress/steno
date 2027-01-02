@@ -178,7 +178,12 @@ jobs:
         working-directory: steno/packages/init
 
       - name: Verify the publishable package set from clean caches
-        run: deno task test:registry
+        run: |
+          STENO_REGISTRY_STENO_VERSION="$(jq -r .version deno.json)" \
+          STENO_REGISTRY_THEME_MINIMAL_VERSION="$(jq -r .version packages/theme-minimal/deno.json)" \
+          STENO_REGISTRY_THEME_DOCS_MINIMAL_VERSION="$(jq -r .version packages/theme-docs-minimal/deno.json)" \
+          STENO_REGISTRY_THEME_MARKETING_MINIMAL_VERSION="$(jq -r .version packages/theme-marketing-minimal/deno.json)" \
+            deno task test:registry
 
       - name: Write release summary
         if: always()
