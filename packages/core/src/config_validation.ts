@@ -14,7 +14,6 @@
 import type { Diagnostic } from "./diagnostics.ts";
 import { DiagnosticBag } from "./diagnostics.ts";
 import { isRecord } from "./text.ts";
-import type { NavigationNode } from "./types.ts";
 
 function invalid(
   diagnostics: DiagnosticBag,
@@ -196,33 +195,27 @@ function checkNavigationEntries(
   diagnostics: DiagnosticBag,
   configPath: string,
   field: string,
-): entries is NavigationNode[] {
+): void {
   if (!Array.isArray(entries)) {
     invalid(diagnostics, configPath, field, "an array");
-    return false;
+    return;
   }
-  let ok = true;
   entries.forEach((entry, index) => {
     const path = `${field}[${index}]`;
     if (!isRecord(entry)) {
       invalid(diagnostics, configPath, path, "an object");
-      ok = false;
       return;
     }
     if (typeof entry.title !== "string") {
       invalid(diagnostics, configPath, `${path}.title`, "a string");
-      ok = false;
     }
     if (entry.url !== undefined && typeof entry.url !== "string") {
       invalid(diagnostics, configPath, `${path}.url`, "a string");
-      ok = false;
     }
     if (entry.children !== undefined) {
-      ok =
-        checkNavigationEntries(entry.children, diagnostics, configPath, `${path}.children`) && ok;
+      checkNavigationEntries(entry.children, diagnostics, configPath, `${path}.children`);
     }
   });
-  return ok;
 }
 
 function checkPluginSourcePolicy(
