@@ -31,8 +31,7 @@ steno/
 │   └── types.ts         # Shared public TypeScript type definitions and contracts
 ├── packages/             # Shared Core library, official themes, and init scaffolder
 ├── benchmarks/           # Benchmark suite, budgets, and report generation
-├── integration/          # Real-site and ecosystem compatibility tests
-└── test/                 # Unit test fixtures and the sandbox dev project
+└── integration/          # Example sites and ecosystem compatibility tests
 ```
 
 ---
@@ -42,8 +41,7 @@ steno/
 Core lives in `packages/core` and is published independently as `@steno/core`.
 Check out `stenopress/tau` as `../tau` beside Steno. The root `deno.json` includes
 Core as a workspace member and links Tau locally, retaining versioned JSR dependencies.
-Run `deno task check`, `deno task --cwd packages/core check`, and Tau's checks,
-plus Steno's performance benchmarks. See [Releasing packages](#releasing-packages).
+Run `deno task check` from the repository root.
 
 ## Releasing packages
 
@@ -55,11 +53,9 @@ Before release, run these commands from the Steno repository root:
 
 ```sh
 deno task check
-deno task test:ecosystem
 deno task bench:check
 ```
 
-`check` includes Core's checks. Run `deno task check` in Tau when changing it.
 For performance-sensitive changes, compare repeated before/after benchmarks on
 the same machine and Deno version; passing absolute budgets alone does not prove parity.
 
@@ -101,7 +97,7 @@ following native tasks for development:
 
 ### Sandbox Development
 
-To test your changes against a live local project, spin up the test sandbox:
+Run the local CLI against the tracked blog in `integration/sites/blog`:
 
 ```sh
 deno task dev
@@ -116,7 +112,7 @@ deno task test           # Unit tests: ./test.ts and ./src
 deno task test:sites     # Builds real-world sample sites (integration/real_sites_test.ts)
 deno task test:ecosystem # Official theme/plugin compatibility (integration/ecosystem_compat_test.ts)
 deno task test:installed # Runs the CLI from a simulated `deno publish` (integration/installed_product_test.ts)
-deno task test:all       # test + test:sites + test:installed
+deno task test:all       # Unit, initializer, site, ecosystem, installed product and benchmark tests
 ```
 
 `test:sites`, `test:ecosystem`, and `test:installed` build real projects end to end; expect them to
@@ -132,7 +128,9 @@ deno check mod.ts
 deno task doc:check   # Lints public API doc comments with `deno doc --lint`
 ```
 
-Or run everything CI runs in one step:
+Run the CI quality checks locally, including Tau, Core and the initializer smoke tests.
+Run `deno task bench:check` separately for performance budgets. CI also generates and uploads
+a benchmark report.
 
 ```sh
 deno task check
@@ -165,8 +163,8 @@ guidelines:
    Tau parser or compiler should add or update a fixture in the [Tau fixture suite](https://github.com/stenopress/tau/tree/0.9.0/src/fixtures/tau).
 3. **Strict Boundaries:** Prefer exporting contracts as explicit `type` definitions and keep runtime
    imports strictly one-way to prevent circular dependency issues.
-4. **Code Formatting:** Run the native formatter on your workspace before committing your changes:
+4. **Code Formatting:** Run the repository formatter on your workspace before committing your changes:
 
 ```sh
-deno fmt
+deno task fmt
 ```

@@ -3,6 +3,17 @@ import { dirname, join } from "@std/path";
 import type { StenoTheme } from "../types.ts";
 import { mergeTheme, Theme } from "./theme.ts";
 
+function withTempDir(test: (dir: string) => Promise<void>) {
+  return async () => {
+    const dir = await Deno.makeTempDir();
+    try {
+      await test(dir);
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  };
+}
+
 export function registerThemeTests(): void {
   Deno.test("theme: constructor throws on a missing/empty name", () => {
     assertThrows(
@@ -88,8 +99,7 @@ export function registerThemeTests(): void {
   Deno.test({
     name: "theme: copyAssets writes string and binary assets",
     permissions: { read: true, write: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const theme = new Theme({
         name: "assets",
         version: "1.0.0",
@@ -111,14 +121,13 @@ export function registerThemeTests(): void {
 
       assertStringIncludes(css, "color:red");
       assertEquals(Array.from(bin), [1, 2, 3]);
-    },
+    }),
   });
 
   Deno.test({
     name: "theme: copyAssets skips CSS minification when minifyCss is false",
     permissions: { read: true, write: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const theme = new Theme({
         name: "assets",
         version: "1.0.0",
@@ -130,14 +139,13 @@ export function registerThemeTests(): void {
       const css = Deno.readTextFileSync(join(tempDir, "assets", manifest["style.css"]));
 
       assertEquals(css, "body {\n  color: red;\n}");
-    },
+    }),
   });
 
   Deno.test({
     name: "theme: copyAssets hashes CSS/JS deterministically and leaves other assets untouched",
     permissions: { read: true, write: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const theme = new Theme({
         name: "assets",
         version: "1.0.0",
@@ -150,14 +158,13 @@ export function registerThemeTests(): void {
 
       assertEquals(first["style.css"], second["style.css"]);
       assertEquals(/^style\.[0-9a-f]{8}\.css$/.test(first["style.css"]), true);
-    },
+    }),
   });
 
   Deno.test({
     name: "theme: loadFromDirectory loads layouts/components/assets",
     permissions: { read: true, write: true, net: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const themeDir = join(tempDir, "theme");
       Deno.mkdirSync(join(themeDir, "layouts"), { recursive: true });
       Deno.mkdirSync(join(themeDir, "components"), { recursive: true });
@@ -189,14 +196,13 @@ export function registerThemeTests(): void {
       const copied = Deno.readTextFileSync(join(outputDir, "assets", manifest["style.css"]));
       assertEquals(copied, "body{}");
       assertEquals(theme.config.author, "override");
-    },
+    }),
   });
 
   Deno.test({
     name: "theme: loadFromDirectory compiles scripts/*.ts into assets",
     permissions: { read: true, write: true, net: true, env: true, run: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const themeDir = join(tempDir, "theme");
       Deno.mkdirSync(join(themeDir, "layouts"), { recursive: true });
       Deno.mkdirSync(join(themeDir, "scripts", "sub"), { recursive: true });
@@ -227,7 +233,7 @@ export function registerThemeTests(): void {
 
       const plainJs = Deno.readTextFileSync(join(outputDir, "assets", manifest["plain.js"]));
       assertStringIncludes(plainJs, "plain");
-    },
+    }),
   });
 
   const withThemeFiles = async (
@@ -411,8 +417,7 @@ export function registerThemeTests(): void {
   Deno.test({
     name: "theme: loadFromDirectory is a no-op when scripts/ is absent",
     permissions: { read: true, write: true, net: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const themeDir = join(tempDir, "theme");
       Deno.mkdirSync(join(themeDir, "layouts"), { recursive: true });
       Deno.writeTextFileSync(join(themeDir, "theme.yaml"), `name: Demo\nversion: 1.0.0\n`);
@@ -426,14 +431,13 @@ export function registerThemeTests(): void {
         .then(() => true)
         .catch(() => false);
       assertEquals(assetsExist, false);
-    },
+    }),
   });
 
   Deno.test({
     name: "theme: loadFromDirectory extends a local base theme by theme.yaml",
     permissions: { read: true, write: true, net: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const baseDir = join(tempDir, "base");
       const childDir = join(tempDir, "child");
       Deno.mkdirSync(join(baseDir, "layouts"), { recursive: true });
@@ -475,14 +479,13 @@ export function registerThemeTests(): void {
 
       const post = await theme.renderLayout("post", "<p>x</p>", {});
       assertStringIncludes(post, "<article>");
-    },
+    }),
   });
 
   Deno.test({
     name: "theme: loadFromDirectory extends a bundled theme by specifier",
     permissions: { read: true, write: true, net: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const themeDir = join(tempDir, "theme");
       Deno.mkdirSync(themeDir, { recursive: true });
       Deno.writeTextFileSync(
@@ -498,14 +501,13 @@ export function registerThemeTests(): void {
         theme: { name: theme.name, version: theme.version, ...theme.config },
       });
       assertStringIncludes(layout, "site-header");
-    },
+    }),
   });
 
   Deno.test({
     name: "theme: loadFromDirectory rejects a circular extends chain",
     permissions: { read: true, write: true, net: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const aDir = join(tempDir, "a");
       const bDir = join(tempDir, "b");
       Deno.mkdirSync(join(aDir, "layouts"), { recursive: true });
@@ -516,14 +518,13 @@ export function registerThemeTests(): void {
       Deno.writeTextFileSync(join(bDir, "layouts", "layout.tau"), `{@html content}`);
 
       await assertRejects(() => Theme.loadFromDirectory(aDir), Error, "Circular");
-    },
+    }),
   });
 
   Deno.test({
     name: "theme: loadFromDirectory rejects an unrecognized extends specifier",
     permissions: { read: true, write: true, net: true },
-    fn: async () => {
-      const tempDir = Deno.makeTempDirSync();
+    fn: withTempDir(async (tempDir) => {
       const themeDir = join(tempDir, "theme");
       Deno.mkdirSync(join(themeDir, "layouts"), { recursive: true });
       Deno.writeTextFileSync(
@@ -537,7 +538,7 @@ export function registerThemeTests(): void {
         Error,
         "not a recognized bundled theme",
       );
-    },
+    }),
   });
 
   Deno.test("theme: plugins defaults to empty array when not provided", () => {

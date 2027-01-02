@@ -23,7 +23,7 @@
     ]
   },
   "tasks": {
-    "dev": "deno task --cwd test dev",
+    "dev": "cd integration/sites/blog && deno run -A ../../../mod.ts dev",
     "test": "deno task test:unit",
     "test:unit": "deno test -A ./test.ts ./src ./integration/theme_metadata_test.ts",
     "test:sites": "deno test -A ./integration/real_sites_test.ts",
@@ -32,7 +32,8 @@
     "test:registry": "STENO_TEST_REGISTRY=1 deno task test:installed",
     "test:release-versions": "deno test --allow-read --allow-write tools/release_version_check_test.ts",
     "test:benchmarks": "deno test --allow-read --allow-write --allow-run=git benchmarks/*_test.ts",
-    "test:all": "deno task test:unit && deno task test:sites && deno task test:installed && deno task test:benchmarks",
+    "test:init": "deno task --cwd packages/init test && STENO_INIT_SMOKE_SOURCE=1 deno task --cwd packages/init test:smoke",
+    "test:all": "deno task test:unit && deno task test:init && deno task test:sites && deno task test:ecosystem && deno task test:installed && deno task test:benchmarks",
     "bench": "deno bench -A ./benchmarks",
     "bench:check": "deno run -A ./benchmarks/perf_budget.ts",
     "bench:report": "deno run -A ./benchmarks/benchmark_report.ts",
@@ -44,7 +45,7 @@
     "check:registry": "deno run --allow-read --allow-run tools/check_registry.ts",
     "check:release-versions": "deno run --allow-read tools/release_version_check.ts",
     "check:core": "deno task --cwd packages/core check",
-    "check": "deno task fmt:check && deno lint && deno check mod.ts && deno task doc:check && deno task check:api-compat && deno task check:architecture && deno task check:maintainability && deno task check:core && deno task test:release-versions && deno task test:all",
+    "check": "deno task fmt:check && deno lint && deno check mod.ts && deno task doc:check && deno task check:api-compat && deno task check:architecture && deno task check:maintainability && deno task --cwd ../tau check && deno task check:core && deno task test:release-versions && deno task test:all",
     "fmt": "deno x prettier --write .",
     "fmt:check": "deno x prettier --check ."
   },

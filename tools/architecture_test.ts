@@ -5,7 +5,8 @@ const root = resolve(fromFileUrl(new URL("..", import.meta.url)));
 const sourceRoot = join(root, "src");
 const coreRoot = dirname(fromFileUrl(import.meta.resolve("@steno/core")));
 const tauRoot = dirname(fromFileUrl(import.meta.resolve("@steno/tau")));
-const importPattern = /\b(?:import|export)\s+(?:type\s+)?(?:[^"']*?\s+from\s+)?["']([^"']+)["']/g;
+const importPattern =
+  /\b(?:import\s*\(\s*|(?:import|export)\s+(?:type\s+)?(?:[^"']*?\s+from\s+)?)["']([^"']+)["']/g;
 
 async function sourceFiles(dir: string): Promise<string[]> {
   const files: string[] = [];
@@ -31,6 +32,13 @@ function localImports(file: string, source: string): string[] {
       ),
     );
 }
+
+Deno.test("architecture: relative dynamic imports resolve like static imports", () => {
+  const file = join(sourceRoot, "utils/output.ts");
+  assertEquals(localImports(file, 'await import( "../core/config.ts" )'), [
+    join(sourceRoot, "core/config.ts"),
+  ]);
+});
 
 Deno.test("architecture: extracted packages cannot depend on their consumers", async () => {
   const violations: string[] = [];

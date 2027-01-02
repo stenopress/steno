@@ -4,3 +4,5 @@ theme-example
 .DS_Store
 ROADMAP.md
 benchmarks/.bench-history
+/integration/sites/blog/dist/
+/integration/sites/blog/content/.steno/build-cache.json

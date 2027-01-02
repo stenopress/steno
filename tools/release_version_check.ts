@@ -203,7 +203,7 @@ export async function checkReleaseVersions(root: string, tauVersion: string): Pr
       failures,
       readmePath,
       readme,
-      /jsr:@steno\/theme-[\w-]+@\^([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/g,
+      /jsr:@steno\/theme-[\w-]+@\^?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/g,
       versions.steno,
     );
   }
@@ -217,6 +217,13 @@ export async function checkReleaseVersions(root: string, tauVersion: string): Pr
     versions.core,
   );
 
+  const helpPath = "packages/init/src/create.ts";
+  const help = await readText(root, helpPath, failures);
+  for (const flag of ["--theme-version", "--steno-version"]) {
+    const line = help.split("\n").find((line) => line.trimStart().startsWith(flag));
+    expectIncludes(failures, `${helpPath} ${flag}`, line ?? "", `(default: ^${versions.steno})`);
+  }
+
   const initExpectations = [
     {
       path: "packages/init/src/onboarding.ts",
@@ -224,10 +231,6 @@ export async function checkReleaseVersions(root: string, tauVersion: string): Pr
         `const DEFAULT_STENO_VERSION = "^${versions.steno}";`,
         `const DEFAULT_THEME_VERSION = "^${versions.steno}";`,
       ],
-    },
-    {
-      path: "packages/init/src/create.ts",
-      values: [`default: ^${versions.steno}`],
     },
     {
       path: "packages/init/src/scaffold_plugin.ts",
@@ -255,6 +258,9 @@ export async function checkReleaseVersions(root: string, tauVersion: string): Pr
   ];
   for (const expectation of initExpectations) {
     const text = await readText(root, expectation.path, failures);
+    if (expectation.path === "packages/init/README.md") {
+      expectOnlyVersions(failures, expectation.path, text, /`\^([^`]+)`/g, versions.steno);
+    }
     for (const expected of expectation.values) {
       expectIncludes(failures, expectation.path, text, expected);
     }

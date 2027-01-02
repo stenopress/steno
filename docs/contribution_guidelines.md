@@ -21,20 +21,18 @@ steno/
 │   └── types.ts          # Shared public TypeScript type definitions and contracts
 ├── packages/             # Official themes and the init scaffolder
 ├── benchmarks/           # Benchmark suite, budgets, and report generation
-├── integration/          # Real-site and ecosystem compatibility tests
-└── test/                 # Unit test fixtures and the sandbox dev project
+└── integration/          # Example sites and ecosystem compatibility tests
 ```
 
 ---
 
 ## Local workflow
 
-Make sure you've got the latest Deno installed. Once you've cloned the repo, these are the tasks
-you'll reach for most:
+Install Deno and check out `stenopress/tau` at `../tau` beside Steno for the local workspace link.
 
 ### Sandbox development
 
-Want to try your changes against a live local project? Spin up the test sandbox:
+Run the local CLI against the tracked blog in `integration/sites/blog`:
 
 ```sh
 deno task dev
@@ -49,7 +47,7 @@ deno task test           # Unit tests: ./test.ts and ./src
 deno task test:sites     # Builds real-world sample sites (integration/real_sites_test.ts)
 deno task test:ecosystem # Official theme/plugin compatibility (integration/ecosystem_compat_test.ts)
 deno task test:installed # Runs the CLI from a simulated `deno publish` (integration/installed_product_test.ts)
-deno task test:all       # test + test:sites + test:installed
+deno task test:all       # Unit, initializer, site, ecosystem, installed product and benchmark tests
 ```
 
 `test:sites`, `test:ecosystem`, and `test:installed` build real projects end to end, so give them
@@ -65,7 +63,9 @@ deno check mod.ts
 deno task doc:check   # Lints public API doc comments with `deno doc --lint`
 ```
 
-Or run everything CI runs, in one go:
+Run the CI quality checks locally, including Tau, Core and the initializer smoke tests.
+Run `deno task bench:check` separately for performance budgets. CI also generates and uploads
+a benchmark report.
 
 ```sh
 deno task check
@@ -100,5 +100,5 @@ Before you open a pull request, run through this list:
 4. **Code formatting.** Run the formatter before you commit:
 
 ```sh
-deno fmt
+deno task fmt
 ```
