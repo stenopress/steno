@@ -32,8 +32,8 @@ themeConfig:
   primaryUrl: "#content"
   secondaryLabel: "Learn more"
   secondaryUrl: "#content"
-  githubUrl: "https://github.com/stenopress/steno"
-  jsrUrl: "https://jsr.io/@steno/steno"
+  githubUrl: ""
+  jsrUrl: ""
 ```
 
 `accent`, `accentHover`, and `accentFg` set the light-mode accent color, its hover state, and the
@@ -41,8 +41,7 @@ foreground color used on top of it; `accentDark`, `accentDarkHover`, and `accent
 three for dark mode. `eyebrow` is the small label above the hero title. `heroTitle` and
 `heroDescription` are the hero heading and its supporting paragraph. `primaryLabel`/`primaryUrl` and
 `secondaryLabel`/`secondaryUrl` set the two hero call-to-action buttons. `githubUrl` and `jsrUrl`
-link the header/footer icons; set them to your own project instead of Steno's. Values shown above
-are the theme's defaults.
+add optional footer links. Leave either URL empty to omit its link.
 
 ## Development
 

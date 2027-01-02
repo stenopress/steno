@@ -5,6 +5,7 @@ import { parseFrontmatter } from "../src/utils/frontmatter.ts";
 import { scaffoldTheme } from "../packages/init/src/scaffold_theme.ts";
 import minimal from "../packages/theme-minimal/mod.ts";
 import docsMinimal from "../packages/theme-docs-minimal/mod.ts";
+import marketing from "../packages/theme-marketing-minimal/mod.ts";
 
 Deno.test("theme layouts render escaped descriptions", async () => {
   const dir = await Deno.makeTempDir();
@@ -133,3 +134,47 @@ for (const bundled of [minimal, docsMinimal]) {
     }
   });
 }
+
+Deno.test("marketing renders site-specific defaults and configured accents", async () => {
+  const local = await Theme.loadFromDirectory(resolve("packages/theme-marketing-minimal"));
+  for (const theme of [new Theme(marketing), local]) {
+    const render = (config: Record<string, string>) =>
+      theme.renderLayout("layout", "Details", {
+        site: { title: "Ink & Paper", description: "", author: "" },
+        theme: { name: marketing.name, version: marketing.version, ...theme.resolveConfig(config) },
+      });
+    const html = await render({});
+    assertStringIncludes(html, "--accent-light: #7760a9;");
+    assertStringIncludes(html, "--accent-dark: #a994d8;");
+    assertEquals(html.match(/href="?#content\b/g)?.length, 2);
+    assertStringIncludes(html, 'id="content"');
+    const footer = html.slice(html.indexOf("<footer"));
+    assertStringIncludes(footer, "Ink &amp; Paper");
+    assertEquals(/<img|<a |MIT|Steno/.test(footer), false);
+
+    const custom = await render({
+      githubUrl: "https://example.org/source",
+      accent: "#ff0000",
+      accentHover: "#aa0000",
+      accentFg: "#111111",
+      accentDark: "#00ff00",
+      accentDarkHover: "#00aa00",
+      accentDarkFg: "#222222",
+    });
+    assertStringIncludes(custom, "https://example.org/source");
+    assertEquals(custom.includes("JSR"), false);
+    assertStringIncludes(custom, "--accent-light: #ff0000;");
+    assertStringIncludes(custom, "--accent-light-hover: #aa0000;");
+    assertStringIncludes(custom, "--accent-light-fg: #111111;");
+    assertStringIncludes(custom, "--accent-dark: #00ff00;");
+    assertStringIncludes(custom, "--accent-dark-hover: #00aa00;");
+    assertStringIncludes(custom, "--accent-dark-fg: #222222;");
+  }
+});
+
+Deno.test("marketing preview selectors leave docs prose alone", async () => {
+  const css = await Deno.readTextFile("packages/theme-marketing-minimal/assets/style.css");
+  for (const selector of css.match(/^.*\.docs-(page|side)\b.*$/gm) ?? []) {
+    assertMatch(selector.trim(), /^\.theme-preview-docs /);
+  }
+});
