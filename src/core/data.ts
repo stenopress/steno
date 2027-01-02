@@ -133,11 +133,3 @@ export async function loadDataFiles(
   await scanDataDir(dataDir, dataDir, result, diagnostics);
   return result;
 }
-
-/**
- * Returns the path to the _data directory for a given content directory.
- * Used by the dev server to watch for changes.
- */
-export function getDataDir(contentDir: string): string {
-  return join(contentDir, "_data");
-}
