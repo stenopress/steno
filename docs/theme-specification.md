@@ -67,7 +67,7 @@ being loadable directly as `theme: jsr:@steno/theme-minimal`. Import that object
 `mergeTheme` to override or add to it, without repeating everything it already defines:
 
 ```ts
-import { mergeTheme } from "jsr:@steno/steno";
+import { mergeTheme, type StenoTheme } from "jsr:@steno/steno";
 import minimal from "jsr:@steno/theme-minimal";
 
 export default mergeTheme(minimal, {
@@ -85,7 +85,7 @@ and every other key from `base` survives untouched. `name`, `version`, and `plug
 wholesale when `overrides` sets them, otherwise `base`'s value sticks. This is exactly why
 `mergeTheme` exists instead of a plain object spread: overriding one entry with
 `{ ...minimal, layouts: { layout: "..." } }` replaces the whole `layouts` object, so any other
-layout, component, or asset `base` ships (for example `theme-marketing-minimal`'s four separate
+layout, component, or asset `base` ships (for example `theme-marketing-minimal`'s five separate
 `assets` entries) would silently vanish too. `mergeTheme` merges each of those objects key by key
 instead, so only the entry you actually named in `overrides` changes.
 
@@ -127,8 +127,8 @@ own chain fails to load with a clear "circular extends chain" error instead of h
 `theme` accepts a few different forms:
 
 1. One of the three bundled theme specifiers, `jsr:@steno/theme-minimal`,
-   `jsr:@steno/theme-docs-minimal`, or `jsr:@steno/theme-marketing-minimal`, which Steno loads from
-   its own bundled copy without a network request.
+   `jsr:@steno/theme-docs-minimal`, or `jsr:@steno/theme-marketing-minimal`. Steno uses the local
+   bundled theme when available and otherwise imports the JSR module, which may require network access.
 2. A local path (starting with `.`, `/`, or `file://`). If the directory contains `theme.yaml` or
    `theme.yml`, it loads as a convention-based directory theme; see
    [Themes and Tau](theme_development.md). Otherwise Steno looks for `mod.ts`, `theme.ts`, or
