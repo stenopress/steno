@@ -6,22 +6,22 @@ on:
       steno_version:
         description: Exact published @steno/steno version to consume
         required: true
-        default: 0.12.0
+        default: 0.16.0
         type: string
       theme_minimal_version:
         description: Exact published @steno/theme-minimal version to consume
         required: true
-        default: 0.12.0
+        default: 0.16.0
         type: string
       theme_docs_minimal_version:
         description: Exact published @steno/theme-docs-minimal version to consume
         required: true
-        default: 0.12.0
+        default: 0.16.0
         type: string
       theme_marketing_minimal_version:
         description: Exact published @steno/theme-marketing-minimal version to consume
         required: true
-        default: 0.12.0
+        default: 0.16.0
         type: string
 
 jobs:
