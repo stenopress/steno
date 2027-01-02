@@ -701,7 +701,6 @@ export async function runOnboarding(
     Deno.mkdirSync(docsSourcePath, { recursive: true });
   }
 
-  // config.yml
   Deno.writeTextFileSync(
     configPath,
     `title: ${toYamlString(title)}
@@ -717,7 +716,6 @@ themeConfig:
 `,
   );
 
-  // content/index.md
   Deno.writeTextFileSync(
     homePagePath,
     `---
@@ -754,8 +752,6 @@ Your Steno site is ready. Edit this page at \`${contentDirName}/index.md\`.
       ) + "\n",
     );
   }
-
-  // success
 
   console.log(`  ${paint(c.green, "✔")} Config   → ${paint(c.gray, configPath)}`);
   console.log(`  ${paint(c.green, "✔")} Content  → ${paint(c.gray, homePagePath)}`);

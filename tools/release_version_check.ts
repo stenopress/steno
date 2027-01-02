@@ -2,7 +2,6 @@ import { dirname, fromFileUrl, join } from "@std/path";
 import { parse as parseYaml } from "@std/yaml";
 
 type Manifest = {
-  name?: unknown;
   version?: unknown;
   imports?: Record<string, unknown>;
   minimumDependencyAge?: {
@@ -11,17 +10,7 @@ type Manifest = {
   };
 };
 
-export type ReleaseVersions = {
-  steno: string;
-  core: string;
-  tau: string;
-};
-
 const themeNames = ["minimal", "docs-minimal", "marketing-minimal"] as const;
-
-function path(root: string, relativePath: string): string {
-  return join(root, relativePath);
-}
 
 async function readManifest(
   root: string,
@@ -29,7 +18,7 @@ async function readManifest(
   failures: string[],
 ): Promise<Manifest> {
   try {
-    return JSON.parse(await Deno.readTextFile(path(root, relativePath))) as Manifest;
+    return JSON.parse(await Deno.readTextFile(join(root, relativePath))) as Manifest;
   } catch (error) {
     failures.push(`${relativePath}: could not read a JSON manifest (${String(error)})`);
     return {};
@@ -38,7 +27,7 @@ async function readManifest(
 
 async function readText(root: string, relativePath: string, failures: string[]): Promise<string> {
   try {
-    return await Deno.readTextFile(path(root, relativePath));
+    return await Deno.readTextFile(join(root, relativePath));
   } catch (error) {
     failures.push(`${relativePath}: could not be read (${String(error)})`);
     return "";
@@ -131,7 +120,7 @@ export async function checkReleaseVersions(root: string, tauVersion: string): Pr
     return failures;
   }
 
-  const versions: ReleaseVersions = { steno, core, tau: tauVersion };
+  const versions = { steno, core, tau: tauVersion };
   const rootImports = stenoManifest.imports ?? {};
   const coreImports = coreManifest.imports ?? {};
   expectEqual(
@@ -182,7 +171,7 @@ export async function checkReleaseVersions(root: string, tauVersion: string): Pr
 
     const yamlPath = `${packageRoot}/theme.yaml`;
     try {
-      const metadata = parseYaml(await Deno.readTextFile(path(root, yamlPath))) as {
+      const metadata = parseYaml(await Deno.readTextFile(join(root, yamlPath))) as {
         version?: unknown;
       } | null;
       expectEqual(failures, `${yamlPath} version`, versions.steno, metadata?.version);
