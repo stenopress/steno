@@ -1,14 +1,8 @@
 import { isRecord } from "./text.ts";
-import type { HeadTag, LinkHeadTag, MetaHeadTag, ScriptHeadTag } from "./types.ts";
+import type { HeadTag, MetaHeadTag } from "./types.ts";
 
 function isMetaTag(tag: HeadTag): tag is MetaHeadTag {
   return tag.tag === undefined || tag.tag === "meta";
-}
-function isLinkTag(tag: HeadTag): tag is LinkHeadTag {
-  return tag.tag === "link";
-}
-function isScriptTag(tag: HeadTag): tag is ScriptHeadTag {
-  return tag.tag === "script";
 }
 
 function headError(path: string, message: string): never {
@@ -94,9 +88,9 @@ function tagIdentity(tag: HeadTag): string | undefined {
     if (tag.charset) return "meta:charset";
   }
 
-  if (isScriptTag(tag) && tag.src) return `script:${tag.src}`;
+  if (tag.tag === "script" && tag.src) return `script:${tag.src}`;
 
-  if (isLinkTag(tag)) {
+  if (tag.tag === "link") {
     const rel = tag.rel.toLowerCase();
     return rel === "canonical" ? "link:canonical" : `link:${rel}:${tag.href}`;
   }
@@ -195,7 +189,7 @@ export function renderHeadTags(tags: HeadTag[]): string {
         })}>`;
       }
 
-      if (isLinkTag(tag)) {
+      if (tag.tag === "link") {
         return `<link${buildAttrs({
           rel: tag.rel,
           href: tag.href,

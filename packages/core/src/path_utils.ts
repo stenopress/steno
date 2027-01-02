@@ -2,6 +2,7 @@ import namedEntities from "@std/html/named-entity-list.json" with { type: "json"
 import { basename, dirname, join } from "@std/path";
 import { marked, type Token } from "marked";
 import { isPathInsideOrEqual } from "./fs.ts";
+import { isRecord } from "./text.ts";
 
 export { isPathInsideOrEqual } from "./fs.ts";
 
@@ -106,10 +107,7 @@ export interface PageRoute {
 
 function readPermalink(page: RoutablePage): string | undefined {
   const namespace = page.frontmatter.steno;
-  const namespacedPermalink =
-    namespace && typeof namespace === "object" && !Array.isArray(namespace)
-      ? (namespace as Record<string, unknown>).permalink
-      : undefined;
+  const namespacedPermalink = isRecord(namespace) ? namespace.permalink : undefined;
   const candidate = namespacedPermalink ?? page.frontmatter.permalink;
   if (candidate === undefined) return;
   if (typeof candidate !== "string" || !candidate.trim()) {
@@ -199,8 +197,6 @@ export function resolvePageOutputPath(
 
 export function commonAncestorDir(paths: string[]): string {
   if (paths.length === 0) return ".";
-  if (paths.length === 1) return dirname(paths[0]);
-
   let ancestor = dirname(paths[0]);
   for (const path of paths.slice(1)) {
     while (!isPathInsideOrEqual(path, ancestor)) {

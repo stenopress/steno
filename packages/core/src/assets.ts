@@ -67,16 +67,10 @@ export async function copyThemeAssets(
       );
     }
   }
-  const resolvedAssets = new Array<{
-    relPath: string;
-    destRelPath: string;
-    content: string | Uint8Array;
-  }>(entries.length);
-
-  await mapWithConcurrency(
-    entries.map((entry, index) => ({ entry, index })),
+  const resolvedAssets = await mapWithConcurrency(
+    entries,
     ASSET_COPY_CONCURRENCY,
-    async ({ entry: [relPath, source], index }) => {
+    async ([relPath, source]) => {
       let content = await resolveAssetContent(relPath, source);
       if (minifyCssAssets && CSS_ASSET_PATTERN.test(relPath)) {
         const text = typeof content === "string" ? content : new TextDecoder().decode(content);
@@ -86,7 +80,7 @@ export async function copyThemeAssets(
         hashAssets && HASHABLE_ASSET_PATTERN.test(relPath)
           ? insertAssetHash(relPath, await hashContent(content))
           : relPath;
-      resolvedAssets[index] = { relPath, destRelPath, content };
+      return { relPath, destRelPath, content };
     },
   );
 
