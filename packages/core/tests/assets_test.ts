@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { join, resolve } from "@std/path";
-import { copyThemeAssets } from "./assets.ts";
+import { copyThemeAssets } from "../src/assets.ts";
 
 Deno.test("theme assets preserve sorted manifest and collision processing order", async () => {
   const output = await Deno.makeTempDir();
